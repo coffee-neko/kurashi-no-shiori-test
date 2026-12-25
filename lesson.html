@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>教材 | くらしのしおり</title>
+
+    <link rel="icon" type="image/png" href="./images/favicon.png">
+    <link rel="stylesheet" href="./css/style.css">
+</head>
+
+<body>
+
+    <!-- 共通ヘッダー -->
+    <header class="site-header">
+
+        <p class="site-notice">
+            <strong>検品専用サイト・未完成の教材を含みます</strong>
+        </p>
+
+        <p class="site-notice">
+            このサイトは卒業制作による学習用作品です。
+        </p>
+
+    </header>
+
+
+    <!-- メインコンテンツ -->
+    <main class="container lesson-container">
+
+        <!-- 共通ナビゲーション -->
+        <nav class="lesson-navigation" aria-label="ページ移動">
+
+            <a class="footer-link" href="./index.html">
+                ホームへ戻る
+            </a>
+
+            <a id="category-back-link" class="footer-link" hidden>
+                教材一覧へ戻る
+            </a>
+
+        </nav>
+
+
+        <!-- データ読み込み・エラー案内 -->
+        <p id="lesson-message" class="note" role="status">
+            教材情報を読み込んでいます。
+        </p>
+
+        <noscript>
+            <p class="note">
+                教材を表示するには、JavaScriptを有効にしてください。
+            </p>
+        </noscript>
+
+
+        <!-- 共通教材領域 -->
+        <article id="lesson-content" hidden>
+
+            <!-- 教材の基本情報 -->
+            <div class="lesson-heading">
+
+                <p id="lesson-category" class="lesson-category">
+                </p>
+
+                <h1 id="lesson-title">
+                    教材
+                </h1>
+
+            </div>
+
+
+            <!-- 教材の説明・練習・振り返り -->
+            <!-- JavaScriptで内容を切り替える -->
+            <section id="lesson-stage">
+            </section>
+
+
+            <!-- 教材内の操作ボタン -->
+            <div id="lesson-actions" class="lesson-actions">
+            </div>
+
+        </article>
+
+    </main>
+
+
+    <!-- 共通フッター -->
+    <footer class="site-footer">
+
+        <a class="footer-link" href="./about.html">
+            くらしのしおりについて
+        </a>
+
+        <p>
+            このサイトは卒業制作による学習用作品です。
+        </p>
+
+        <p>
+            実在する事業所・団体・サービスとは関係ありません。
+        </p>
+
+    </footer>
+
+
+    <!-- JavaScriptの読み込み -->
+    <script src="./js/common.js"></script>
+    <script src="./js/lesson.js"></script>
+
+</body>
+
+</html>

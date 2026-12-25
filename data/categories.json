@@ -1,0 +1,38 @@
+[
+    {
+        "id": "CAT01",
+        "name": "時間・予定",
+        "order": 1,
+        "image": "images/category-time.png"
+    },
+    {
+        "id": "CAT02",
+        "name": "体調管理",
+        "order": 2,
+        "image": "images/category-health.png"
+    },
+    {
+        "id": "CAT03",
+        "name": "お金",
+        "order": 3,
+        "image": "images/category-money.png"
+    },
+    {
+        "id": "CAT04",
+        "name": "掃除・片付け",
+        "order": 4,
+        "image": "images/category-cleaning.png"
+    },
+    {
+        "id": "CAT05",
+        "name": "人間関係",
+        "order": 5,
+        "image": "images/category-relationship.png"
+    },
+    {
+        "id": "CAT06",
+        "name": "相談・連絡",
+        "order": 6,
+        "image": "images/category-contact.png"
+    }
+]

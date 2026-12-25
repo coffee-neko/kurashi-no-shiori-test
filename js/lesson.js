@@ -1,0 +1,1404 @@
+"use strict";
+
+(() => {
+
+    // 教材と画面の一時状態
+    let lesson = null;
+    let category = null;
+    let catalog = null;
+    let currentStage = "intro";
+    let consultationReturnState = null;
+
+    // チェックした項目を一時保持
+    const selectedItems = new Set();
+
+    // ストップウォッチ教材の一時状態
+    let selectedActionIndex = null;
+    let predictionMinutes = null;
+    let predictionInputValue = "";
+    let measuredSeconds = null;
+    let stopwatchStartedAt = null;
+    let stopwatchTimerId = null;
+
+    // 時刻計算教材の一時状態
+    let timeHourValue = "";
+    let timeMinuteValue = "";
+    let timeIsUndecided = false;
+    let savedTimeHourValue = "";
+    let savedTimeMinuteValue = "";
+
+    // 状況選択教材の一時状態
+    let selectedSituationId = null;
+    const selectedScenarioActions = new Set();
+
+    const scenarioSituationIds = ["on-time", "likely-late", "unsure"];
+    const scenarioActionIds = ["ACT01", "ACT02", "ACT03", "ACT04"];
+    const contactSituationIds = ["late", "absence", "unsure"];
+    const phoneSituationIds = ["cannot-hear", "cannot-answer", "check-first", "unsure"];
+    let selectedContactSituationId = null;
+
+    const stage = document.getElementById("lesson-stage");
+    const actions = document.getElementById("lesson-actions");
+    const content = document.getElementById("lesson-content");
+    const message = document.getElementById("lesson-message");
+
+    // 要素を作成する共通処理
+    function createElement(tag, text, className) {
+        const element = document.createElement(tag);
+
+        if (text !== undefined) {
+            element.textContent = text;
+        }
+
+        if (className) {
+            element.className = className;
+        }
+
+        return element;
+    }
+
+    // 操作ボタンの作成
+    function addButton(text, handler, primary = false) {
+        const button = createElement(
+            "button",
+            text,
+            primary
+                ? "button button-primary"
+                : "button button-secondary"
+        );
+
+        button.type = "button";
+        button.addEventListener("click", handler);
+
+        actions.appendChild(button);
+    }
+
+    // 移動用リンクの作成
+    function addLink(text, href, primary = false) {
+        const link = createElement(
+            "a",
+            text,
+            primary
+                ? "button button-primary"
+                : "button button-secondary"
+        );
+
+        link.href = href;
+        actions.appendChild(link);
+    }
+
+    // 教材一覧へのURL
+    function categoryUrl() {
+        return "./category.html?id=" +
+            encodeURIComponent(category.id);
+    }
+
+    function getAvailableContactLesson() {
+        const contact = catalog && catalog.lessons.find(item =>
+            item.id === "CAT06-01" && item.published === true);
+        return contact && isValidLesson(contact) ? contact : null;
+    }
+
+    function isContactConsultation() {
+        return consultationReturnState !== null &&
+            lesson && lesson.id === "CAT06-01";
+    }
+
+    function restoreConsultationSource() {
+        if (!isContactConsultation()) {
+            return;
+        }
+
+        const source = consultationReturnState;
+        const validSource = source && source.lesson && source.category &&
+            source.lesson.id === "CAT01-05" &&
+            source.lesson.categoryId === source.category.id &&
+            (source.stage === "practice" || source.stage === "result") &&
+            (source.situationId === null ||
+                scenarioSituationIds.includes(source.situationId)) &&
+            Array.isArray(source.actionIds) &&
+            source.actionIds.every(id => scenarioActionIds.includes(id));
+
+        if (!validSource) {
+            consultationReturnState = null;
+            resetContactPracticeState();
+            return;
+        }
+
+        lesson = source.lesson;
+        category = source.category;
+        currentStage = source.stage;
+        selectedSituationId = source.situationId;
+        selectedScenarioActions.clear();
+        source.actionIds.forEach(id => selectedScenarioActions.add(id));
+        consultationReturnState = null;
+        resetContactPracticeState();
+        document.getElementById("lesson-category").textContent = category.name;
+        document.getElementById("lesson-title").textContent = lesson.name;
+        document.title = lesson.name + " | くらしのしおり";
+        showStage(currentStage);
+    }
+
+    function startContactConsultation() {
+        const contact = getAvailableContactLesson();
+        if (!contact || lesson.id !== "CAT01-05") {
+            return;
+        }
+
+        consultationReturnState = {
+            lesson,
+            category,
+            stage: currentStage,
+            situationId: selectedSituationId,
+            actionIds: Array.from(selectedScenarioActions)
+        };
+        lesson = contact;
+        category = catalog.categories.find(item => item.id === contact.categoryId);
+        currentStage = "practice";
+        resetContactPracticeState();
+        document.getElementById("lesson-category").textContent = category.name;
+        document.getElementById("lesson-title").textContent = lesson.name;
+        document.title = lesson.name + " | くらしのしおり";
+        showStage("practice");
+    }
+
+    function addConsultationLink() {
+        if (lesson.id === "CAT01-05" && getAvailableContactLesson()) {
+            addButton("相談の練習をする", startContactConsultation);
+        }
+    }
+
+    // 教材説明
+    function renderIntro() {
+
+        stage.appendChild(
+            createElement("h2", "この教材について")
+        );
+
+        const description = createElement("p");
+        lesson.description.split("\n").forEach((line, index) => {
+            if (index > 0) {
+                description.appendChild(document.createElement("br"));
+            }
+            description.appendChild(document.createTextNode(line));
+        });
+        stage.appendChild(description);
+
+        if (lesson.type === "time-calculation") {
+            stage.appendChild(
+                createElement(
+                    "p",
+                    "出発する時間から、準備にかかる時間を引いて考えてみましょう。"
+                )
+            );
+        }
+
+        stage.appendChild(
+            createElement(
+                "p",
+                "自分のペースで取り組んでください。",
+                "note"
+            )
+        );
+
+        addButton(
+            "はじめる",
+            () => showStage("practice"),
+            true
+        );
+
+        addLink("教材一覧へ戻る", categoryUrl());
+        addLink("ホームへ戻る", "./index.html");
+    }
+
+    // チェックリスト形式の練習
+    function renderChecklistPractice() {
+
+        stage.appendChild(
+            createElement("h2", "持ち物を確認しよう")
+        );
+
+        stage.appendChild(
+            createElement("p", lesson.instruction)
+        );
+
+        const list = createElement(
+            "div",
+            undefined,
+            "checklist"
+        );
+
+        lesson.items.forEach((item, index) => {
+
+            const label = createElement(
+                "label",
+                undefined,
+                "checklist-item"
+            );
+
+            const checkbox = document.createElement("input");
+
+            checkbox.type = "checkbox";
+            checkbox.checked = selectedItems.has(index);
+
+            checkbox.addEventListener("change", () => {
+
+                if (checkbox.checked) {
+                    selectedItems.add(index);
+                } else {
+                    selectedItems.delete(index);
+                }
+
+            });
+
+            label.appendChild(checkbox);
+            label.appendChild(createElement("span", item));
+
+            list.appendChild(label);
+        });
+
+        stage.appendChild(list);
+
+        stage.appendChild(
+            createElement(
+                "p",
+                "すべてチェックしなくても進めます。",
+                "note"
+            )
+        );
+    }
+
+    // チェック結果の表示
+    function renderChecklistResult() {
+
+        stage.appendChild(
+            createElement("h2", "振り返ってみよう")
+        );
+
+        const checked = lesson.items.filter(
+            (_, index) => selectedItems.has(index)
+        );
+
+        const unchecked = lesson.items.filter(
+            (_, index) => !selectedItems.has(index)
+        );
+
+        appendResultList("選んだ項目", checked);
+        appendResultList("選ばなかった項目", unchecked);
+
+        stage.appendChild(
+            createElement(
+                "p",
+                lesson.reflection,
+                "note"
+            )
+        );
+    }
+
+    // 振り返り用の一覧表示
+    function appendResultList(title, items) {
+
+        stage.appendChild(createElement("h3", title));
+
+        if (items.length === 0) {
+            stage.appendChild(createElement("p", "なし"));
+            return;
+        }
+
+        const list = createElement(
+            "ul",
+            undefined,
+            "result-list"
+        );
+
+        items.forEach(item => {
+            list.appendChild(createElement("li", item));
+        });
+
+        stage.appendChild(list);
+    }
+
+    // ストップウォッチの表示用に秒数を整形
+    function formatDuration(seconds) {
+        const minutes = Math.floor(seconds / 60);
+        const remainingSeconds = seconds % 60;
+
+        return minutes + "分" +
+            String(remainingSeconds).padStart(2, "0") + "秒";
+    }
+
+    // 計測中の経過秒数を取得（小数点以下は切り捨て）
+    function getElapsedSeconds() {
+        return Math.floor(
+            (performance.now() - stopwatchStartedAt) / 1000
+        );
+    }
+
+    // 表示更新用タイマーを解除
+    function clearStopwatchTimer() {
+        if (stopwatchTimerId !== null) {
+            window.clearInterval(stopwatchTimerId);
+            stopwatchTimerId = null;
+        }
+    }
+
+    // ストップウォッチ教材の状態を初期化
+    function resetStopwatchState() {
+        clearStopwatchTimer();
+        selectedActionIndex = null;
+        predictionMinutes = null;
+        predictionInputValue = "";
+        measuredSeconds = null;
+        stopwatchStartedAt = null;
+    }
+
+    function resetTimeCalculationState() {
+        timeHourValue = "";
+        timeMinuteValue = "";
+        timeIsUndecided = false;
+        savedTimeHourValue = "";
+        savedTimeMinuteValue = "";
+    }
+
+    function resetScenarioChoiceState() {
+        selectedSituationId = null;
+        selectedScenarioActions.clear();
+    }
+
+    function hasScenarioChoiceProgress() {
+        return selectedSituationId !== null || selectedScenarioActions.size > 0;
+    }
+
+    function resetContactPracticeState() {
+        selectedContactSituationId = null;
+    }
+
+    function getContactSituationIds(data) {
+        return data.id === "CAT06-05" ? phoneSituationIds : contactSituationIds;
+    }
+
+    function renderContactPracticePractice() {
+        const isPhonePractice = lesson.id === "CAT06-05";
+        stage.appendChild(createElement("h2", lesson.situationQuestion));
+        stage.appendChild(createElement("p", lesson.practiceNotice, "note"));
+        if (isPhonePractice) {
+            stage.appendChild(createElement("p", lesson.priorityNotice, "warning"));
+            stage.appendChild(createElement("p", lesson.description));
+        }
+
+        const group = createElement("div", undefined, "contact-situations");
+        const buttons = [];
+        const response = createElement("section", undefined, "contact-response");
+        const responseHeading = createElement("h3");
+        const responseText = createElement("p");
+        const exampleNotice = createElement("p", lesson.exampleNotice, "note");
+
+        if (isPhonePractice) {
+            response.setAttribute("aria-live", "polite");
+            response.setAttribute("aria-atomic", "true");
+        }
+        response.appendChild(responseHeading);
+        response.appendChild(responseText);
+        response.appendChild(exampleNotice);
+
+        const updateResponse = () => {
+            const situation = lesson.situations.find(item =>
+                item.id === selectedContactSituationId);
+            responseHeading.textContent = situation
+                ? lesson.exampleHeading : lesson.unansweredHeading;
+            responseText.textContent = situation
+                ? situation.example : lesson.unansweredGuidance;
+        };
+
+        orderedScenarioItems(lesson.situations, getContactSituationIds(lesson)).forEach(situation => {
+            const button = createElement("button", situation.label,
+                "button button-secondary");
+            button.type = "button";
+            const update = () => {
+                const selected = selectedContactSituationId === situation.id;
+                button.classList.toggle("button-primary", selected);
+                button.classList.toggle("button-secondary", !selected);
+                button.setAttribute("aria-pressed", String(selected));
+            };
+            button.addEventListener("click", () => {
+                selectedContactSituationId = selectedContactSituationId === situation.id
+                    ? null : situation.id;
+                buttons.forEach(item => item.update());
+                updateResponse();
+            });
+            buttons.push({ update });
+            update();
+            group.appendChild(button);
+        });
+        stage.appendChild(group);
+        stage.appendChild(createElement("p", lesson.note, "note"));
+        stage.appendChild(response);
+        if (isPhonePractice) {
+            stage.appendChild(createElement("h3", "振り返り"));
+            stage.appendChild(createElement("p", lesson.reflection, "note"));
+        } else {
+            stage.appendChild(createElement("p", lesson.priorityNotice, "warning"));
+        }
+        updateResponse();
+    }
+
+    function orderedScenarioItems(items, ids) {
+        return ids.map(id => items.find(item => item.id === id));
+    }
+
+    function renderScenarioChoicePractice() {
+        stage.appendChild(createElement("h2", lesson.instruction));
+        stage.appendChild(createElement("h3", lesson.situationQuestion));
+
+        const situationGroup = createElement("div", undefined, "scenario-situations");
+        const situationButtons = [];
+        orderedScenarioItems(lesson.situations, scenarioSituationIds).forEach(situation => {
+            const button = createElement("button", situation.label, "button button-secondary");
+            button.type = "button";
+            const update = () => {
+                const selected = selectedSituationId === situation.id;
+                button.classList.toggle("button-primary", selected);
+                button.classList.toggle("button-secondary", !selected);
+                button.setAttribute("aria-pressed", String(selected));
+            };
+            button.addEventListener("click", () => {
+                selectedSituationId = selectedSituationId === situation.id
+                    ? null : situation.id;
+                situationButtons.forEach(item => item.update());
+            });
+            situationButtons.push({ update });
+            update();
+            situationGroup.appendChild(button);
+        });
+        stage.appendChild(situationGroup);
+
+        stage.appendChild(createElement("h3", lesson.actionQuestion));
+        const actionList = createElement("div", undefined, "checklist");
+        orderedScenarioItems(lesson.actions, scenarioActionIds).forEach(action => {
+            const label = createElement("label", undefined, "checklist-item");
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.checked = selectedScenarioActions.has(action.id);
+            checkbox.addEventListener("change", () => {
+                if (checkbox.checked) {
+                    selectedScenarioActions.add(action.id);
+                } else {
+                    selectedScenarioActions.delete(action.id);
+                }
+            });
+            label.appendChild(checkbox);
+            label.appendChild(createElement("span", action.label));
+            actionList.appendChild(label);
+        });
+        stage.appendChild(actionList);
+        stage.appendChild(createElement("p", lesson.note, "note"));
+    }
+
+    function renderScenarioChoiceResult() {
+        stage.appendChild(createElement("h2", "振り返ってみよう"));
+        const situation = lesson.situations.find(item => item.id === selectedSituationId);
+        stage.appendChild(createElement("h3", "選んだ状況"));
+        stage.appendChild(createElement("p", situation ? situation.label : "回答なし"));
+        stage.appendChild(createElement("h3", "状況別参考案内"));
+        stage.appendChild(createElement("p", situation ? situation.guidance : lesson.unansweredGuidance, "note"));
+
+        const actions = orderedScenarioItems(lesson.actions, scenarioActionIds);
+        const chosenActions = actions.filter(action => selectedScenarioActions.has(action.id));
+        stage.appendChild(createElement("h3", "選んだ行動"));
+        if (chosenActions.length === 0) {
+            stage.appendChild(createElement("p", "選んだ行動：なし"));
+            stage.appendChild(createElement("h3", "今できることの例"));
+        } else {
+            stage.appendChild(createElement("h3", "今できること"));
+            appendResultList("行動別参考ポイント", chosenActions.map(action =>
+                action.label + "：" + action.guidance));
+        }
+        if (chosenActions.length === 0) {
+            appendResultList("行動別参考ポイント", actions.map(action =>
+                action.label + "：" + action.guidance));
+        }
+        stage.appendChild(createElement("h3", "振り返り"));
+        stage.appendChild(createElement("p", lesson.reflection, "note"));
+    }
+
+    function isTimeCalculationValue(value, minimum, maximum) {
+        return /^\d{1,2}$/.test(value) &&
+            Number(value) >= minimum && Number(value) <= maximum;
+    }
+
+    function getTimeAnswerState() {
+        if (timeIsUndecided) {
+            return { type: "undecided" };
+        }
+
+        if (timeHourValue === "" && timeMinuteValue === "") {
+            return { type: "empty" };
+        }
+
+        if (!isTimeCalculationValue(timeHourValue, 0, 23) ||
+            !isTimeCalculationValue(timeMinuteValue, 0, 59)) {
+            return { type: "invalid" };
+        }
+
+        return {
+            type: "answer",
+            minutes: Number(timeHourValue) * 60 + Number(timeMinuteValue)
+        };
+    }
+
+    function getTimeCalculation() {
+        const departure = lesson.departureHour * 60 +
+            lesson.departureMinute;
+        const start = departure - lesson.preparationMinutes;
+
+        return {
+            departure,
+            start,
+            hour: Math.floor(start / 60),
+            minute: start % 60
+        };
+    }
+
+    function formatTime(hour, minute) {
+        return hour + "時" + String(minute).padStart(2, "0") + "分";
+    }
+
+    function hasTimeCalculationProgress() {
+        return timeHourValue !== "" || timeMinuteValue !== "" ||
+            timeIsUndecided;
+    }
+
+    function renderTimeCalculationPractice() {
+        stage.appendChild(createElement("h2", lesson.instruction));
+
+        const calculation = getTimeCalculation();
+        const conditions = createElement("dl", undefined, "time-conditions");
+        [["出発する時間", formatTime(lesson.departureHour, lesson.departureMinute)],
+            ["準備にかかる時間", lesson.preparationMinutes + "分"]]
+            .forEach(([label, value]) => {
+                conditions.appendChild(createElement("dt", label));
+                conditions.appendChild(createElement("dd", value));
+            });
+        stage.appendChild(conditions);
+
+        const group = createElement("div", undefined, "time-answer-group");
+        group.appendChild(createElement("h3", "準備を始める時間（任意）"));
+        const fields = createElement("div", undefined, "time-inputs");
+        const error = createElement("p", undefined, "time-input-error");
+        error.id = "time-input-error";
+        error.hidden = true;
+        error.setAttribute("role", "alert");
+
+        const createInput = (labelText, value, minimum, maximum, update) => {
+            const label = createElement("label", labelText);
+            const input = document.createElement("input");
+            input.type = "text";
+            input.inputMode = "numeric";
+            input.autocomplete = "off";
+            input.value = value;
+            input.disabled = timeIsUndecided;
+            input.setAttribute("aria-describedby", error.id);
+            input.addEventListener("input", () => {
+                update(input.value);
+                error.hidden = true;
+                input.removeAttribute("aria-invalid");
+            });
+            label.appendChild(input);
+            fields.appendChild(label);
+            return input;
+        };
+
+        const hourInput = createInput("時（0～23）", timeHourValue, 0, 23,
+            value => { timeHourValue = value; });
+        const minuteInput = createInput("分（0～59）", timeMinuteValue, 0, 59,
+            value => { timeMinuteValue = value; });
+        group.appendChild(fields);
+
+        const undecidedLabel = createElement("label", undefined, "time-undecided");
+        const undecided = document.createElement("input");
+        undecided.type = "checkbox";
+        undecided.checked = timeIsUndecided;
+        undecided.addEventListener("change", () => {
+            if (undecided.checked) {
+                savedTimeHourValue = timeHourValue;
+                savedTimeMinuteValue = timeMinuteValue;
+                timeIsUndecided = true;
+                hourInput.disabled = true;
+                minuteInput.disabled = true;
+            } else {
+                timeIsUndecided = false;
+                timeHourValue = savedTimeHourValue;
+                timeMinuteValue = savedTimeMinuteValue;
+                hourInput.value = timeHourValue;
+                minuteInput.value = timeMinuteValue;
+                hourInput.disabled = false;
+                minuteInput.disabled = false;
+            }
+            error.hidden = true;
+        });
+        undecidedLabel.appendChild(undecided);
+        undecidedLabel.appendChild(createElement("span", "まだ分からない"));
+        group.appendChild(undecidedLabel);
+        group.appendChild(error);
+        stage.appendChild(group);
+        stage.appendChild(createElement("p", lesson.note, "note"));
+
+        return { hourInput, minuteInput, error, calculation };
+    }
+
+    function renderTimeCalculationResult() {
+        const calculation = getTimeCalculation();
+        const answer = getTimeAnswerState();
+        stage.appendChild(createElement("h2", "振り返ってみよう"));
+        stage.appendChild(createElement("p", "出発する時間：" +
+            formatTime(lesson.departureHour, lesson.departureMinute)));
+        stage.appendChild(createElement("p", "準備にかかる時間：" +
+            lesson.preparationMinutes + "分"));
+
+        let answerText = "回答なし";
+        let guidance = "分からなくても大丈夫です。一緒に考え方を確認してみましょう。";
+        if (answer.type === "undecided") {
+            answerText = "まだ分からない";
+        } else if (answer.type === "answer") {
+            answerText = formatTime(Number(timeHourValue), Number(timeMinuteValue));
+            if (answer.minutes === calculation.start) {
+                guidance = "同じ時刻になりましたね。";
+            } else if (answer.minutes < calculation.start) {
+                guidance = "必要な準備時間より早めの時刻ですね。";
+            } else {
+                guidance = formatTime(lesson.departureHour, lesson.departureMinute) +
+                    "に出発するには、もう少し早く準備を始めるとよいですね。";
+            }
+        }
+
+        stage.appendChild(createElement("p", "あなたの回答：" + answerText));
+        stage.appendChild(createElement("p", "準備を始める時間（正答）：" +
+            formatTime(calculation.hour, calculation.minute)));
+        stage.appendChild(createElement("h3", "計算の理由"));
+        stage.appendChild(createElement("p", formatTime(lesson.departureHour,
+            lesson.departureMinute) + " − " + lesson.preparationMinutes +
+            "分 ＝ " + formatTime(calculation.hour, calculation.minute)));
+        stage.appendChild(createElement("p", guidance, "note"));
+        stage.appendChild(createElement("h3", "振り返り"));
+        stage.appendChild(createElement("p", lesson.reflection, "note"));
+    }
+
+    // 予想時間を確認し、値または修正案内を更新
+    function validatePrediction(value, message) {
+        predictionInputValue = value;
+
+        if (value === "") {
+            predictionMinutes = null;
+            message.textContent = "";
+            return;
+        }
+
+        if (!/^\d+$/.test(value)) {
+            predictionMinutes = null;
+            message.textContent = "予想時間は" + lesson.predictionMin +
+                "〜" + lesson.predictionMax + "分の整数で入力してください。";
+            return;
+        }
+
+        const minutes = Number(value);
+
+        if (minutes < lesson.predictionMin ||
+            minutes > lesson.predictionMax) {
+            predictionMinutes = null;
+            message.textContent = "予想時間は" + lesson.predictionMin +
+                "〜" + lesson.predictionMax + "分で入力してください。";
+            return;
+        }
+
+        predictionMinutes = minutes;
+        message.textContent = "";
+    }
+
+    // 入力値があるが、予想時間として確定できていないか確認
+    function hasInvalidPrediction() {
+        return predictionInputValue !== "" && predictionMinutes === null;
+    }
+
+    // 中断確認が必要なストップウォッチ教材の操作があるか確認
+    function hasStopwatchProgress() {
+        return selectedActionIndex !== null ||
+            predictionInputValue !== "" ||
+            measuredSeconds !== null ||
+            stopwatchStartedAt !== null;
+    }
+
+    // 計測中は画面移動せず、停止してから進むよう案内
+    function showStopwatchRunningNotice() {
+        const notice = stage.querySelector(".stopwatch-notice");
+
+        if (notice) {
+            notice.focus();
+            return;
+        }
+
+        const message = createElement(
+            "p",
+            "計測中です。「停止」を押してから画面を移動してください。",
+            "note stopwatch-notice"
+        );
+
+        message.tabIndex = -1;
+        stage.appendChild(message);
+        message.focus();
+    }
+
+    // 不正な予想入力を修正してから振り返りへ進むよう案内
+    function showInvalidPredictionNotice() {
+        const notice = stage.querySelector(".prediction-notice");
+
+        if (notice) {
+            notice.focus();
+            return;
+        }
+
+        const message = createElement(
+            "p",
+            "予想時間を修正するか、入力欄を空にしてから確認してください。",
+            "note prediction-notice"
+        );
+
+        message.tabIndex = -1;
+        stage.appendChild(message);
+        message.focus();
+    }
+
+    // ストップウォッチ形式の練習
+    function renderStopwatchPractice() {
+        stage.appendChild(createElement("h2", lesson.instruction));
+
+        const actionGroup = createElement("div");
+        actionGroup.appendChild(createElement("h3", "行動を選ぶ"));
+        const actionButtons = [];
+
+        lesson.actions.forEach((action, index) => {
+            const button = createElement(
+                "button", action, "button button-secondary"
+            );
+
+            button.type = "button";
+            button.setAttribute("aria-pressed", "false");
+            button.addEventListener("click", () => {
+                selectedActionIndex = selectedActionIndex === index
+                    ? null
+                    : index;
+
+                actionButtons.forEach((item, itemIndex) => {
+                    const selected = itemIndex === selectedActionIndex;
+                    item.classList.toggle("button-primary", selected);
+                    item.classList.toggle("button-secondary", !selected);
+                    item.setAttribute("aria-pressed", String(selected));
+                });
+            });
+
+            if (selectedActionIndex === index) {
+                button.classList.remove("button-secondary");
+                button.classList.add("button-primary");
+                button.setAttribute("aria-pressed", "true");
+            }
+
+            actionButtons.push(button);
+            actionGroup.appendChild(button);
+        });
+
+        stage.appendChild(actionGroup);
+
+        const predictionGroup = createElement("div");
+
+        const predictionLabel = createElement(
+            "label", "予想時間（分）"
+        );
+        const predictionInput = document.createElement("input");
+        const predictionMessage = createElement("p", undefined, "note");
+
+        predictionInput.type = "number";
+        predictionInput.min = String(lesson.predictionMin);
+        predictionInput.max = String(lesson.predictionMax);
+        predictionInput.step = "1";
+        predictionInput.inputMode = "numeric";
+        predictionInput.value = predictionInputValue;
+        predictionInput.addEventListener("input", () => {
+            validatePrediction(predictionInput.value.trim(), predictionMessage);
+        });
+
+        if (predictionInputValue !== "") {
+            validatePrediction(predictionInputValue, predictionMessage);
+        }
+
+        predictionLabel.appendChild(predictionInput);
+        predictionGroup.appendChild(predictionLabel);
+        predictionGroup.appendChild(predictionMessage);
+        stage.appendChild(predictionGroup);
+
+        const stopwatchGroup = createElement("div");
+        stopwatchGroup.appendChild(createElement("h3", "ストップウォッチ"));
+
+        const timeDisplay = createElement(
+            "p",
+            measuredSeconds === null
+                ? "未計測"
+                : formatDuration(measuredSeconds)
+        );
+        timeDisplay.setAttribute("role", "timer");
+
+        const startButton = createElement(
+            "button", "開始", "button button-primary"
+        );
+        const stopButton = createElement(
+            "button", "停止", "button button-secondary"
+        );
+
+        startButton.type = "button";
+        stopButton.type = "button";
+        stopButton.disabled = true;
+
+        startButton.addEventListener("click", () => {
+            if (stopwatchStartedAt !== null) {
+                return;
+            }
+
+            // 再計測時は前回の計測値を置き換える
+            measuredSeconds = null;
+            stopwatchStartedAt = performance.now();
+            timeDisplay.textContent = formatDuration(0);
+            startButton.disabled = true;
+            stopButton.disabled = false;
+
+            clearStopwatchTimer();
+            stopwatchTimerId = window.setInterval(() => {
+                timeDisplay.textContent = formatDuration(getElapsedSeconds());
+            }, 250);
+        });
+
+        stopButton.addEventListener("click", () => {
+            if (stopwatchStartedAt === null) {
+                return;
+            }
+
+            measuredSeconds = getElapsedSeconds();
+            stopwatchStartedAt = null;
+            clearStopwatchTimer();
+            timeDisplay.textContent = formatDuration(measuredSeconds);
+            startButton.disabled = false;
+            stopButton.disabled = true;
+        });
+
+        stopwatchGroup.appendChild(timeDisplay);
+        stopwatchGroup.appendChild(startButton);
+        stopwatchGroup.appendChild(stopButton);
+        stage.appendChild(stopwatchGroup);
+        stage.appendChild(createElement("p", lesson.note, "note"));
+    }
+
+    // ストップウォッチ形式の振り返り
+    function renderStopwatchResult() {
+        stage.appendChild(createElement("h2", "振り返ってみよう"));
+
+        const action = selectedActionIndex === null
+            ? "選択なし"
+            : lesson.actions[selectedActionIndex];
+        const prediction = predictionMinutes === null
+            ? "予想なし"
+            : predictionMinutes + "分";
+        const measurement = measuredSeconds === null
+            ? "計測なし"
+            : formatDuration(measuredSeconds);
+
+        stage.appendChild(createElement("p", "行動：" + action));
+        stage.appendChild(createElement("p", "予想：" + prediction));
+        stage.appendChild(createElement("p", "計測：" + measurement));
+
+        if (predictionMinutes !== null && measuredSeconds !== null) {
+            const difference = measuredSeconds - predictionMinutes * 60;
+            const sign = difference > 0 ? "+" : difference < 0 ? "-" : "±";
+
+            stage.appendChild(
+                createElement(
+                    "p",
+                    "予想との差：" + sign +
+                        formatDuration(Math.abs(difference))
+                )
+            );
+        }
+
+        stage.appendChild(createElement("p", lesson.reflection, "note"));
+    }
+
+    // 教材形式ごとの処理
+    const lessonTypes = {
+        checklist: {
+            practice: renderChecklistPractice,
+            result: renderChecklistResult
+        },
+        stopwatch: {
+            practice: renderStopwatchPractice,
+            result: renderStopwatchResult
+        },
+        "time-calculation": {
+            practice: renderTimeCalculationPractice,
+            result: renderTimeCalculationResult
+        },
+        "scenario-choice": {
+            practice: renderScenarioChoicePractice,
+            result: renderScenarioChoiceResult
+        },
+        "contact-practice": {
+            practice: renderContactPracticePractice
+        }
+    };
+
+    // 共通教材の画面切り替え
+    function showStage(nextStage, moveFocus = true) {
+
+        if (lesson.type === "stopwatch" &&
+            currentStage === "practice" &&
+            stopwatchStartedAt !== null &&
+            (nextStage === "intro" || nextStage === "result")) {
+            showStopwatchRunningNotice();
+            return;
+        }
+
+        if (lesson.type === "stopwatch" &&
+            currentStage === "practice" &&
+            nextStage === "result" &&
+            hasInvalidPrediction()) {
+            showInvalidPredictionNotice();
+            return;
+        }
+
+        if (lesson.type === "time-calculation" &&
+            currentStage === "practice" && nextStage === "result") {
+            const answer = getTimeAnswerState();
+            if (answer.type === "invalid") {
+                const error = stage.querySelector(".time-input-error");
+                const firstInvalid = !isTimeCalculationValue(timeHourValue, 0, 23)
+                    ? stage.querySelector(".time-inputs input")
+                    : stage.querySelectorAll(".time-inputs input")[1];
+                error.textContent = "時は0～23、分は0～59の整数を入力してください。回答しない場合は、両方を空欄にしてください。";
+                error.hidden = false;
+                firstInvalid.setAttribute("aria-invalid", "true");
+                firstInvalid.focus();
+                return;
+            }
+        }
+
+        currentStage = nextStage;
+
+        stage.replaceChildren();
+        actions.replaceChildren();
+
+        const renderer = lessonTypes[lesson.type];
+
+        switch (currentStage) {
+
+            case "intro":
+
+                renderIntro();
+                break;
+
+            case "practice":
+
+                renderer.practice();
+
+                if (lesson.type !== "contact-practice") {
+                    addButton(
+                        "確認する",
+                        () => showStage("result"),
+                        true
+                    );
+                }
+
+                if (lesson.type !== "contact-practice") {
+                    addButton(
+                        "前へ",
+                        () => showStage("intro")
+                    );
+                }
+
+                if (isContactConsultation()) {
+                    addButton("元の教材に戻る", restoreConsultationSource);
+                } else {
+                    addConsultationLink();
+                }
+
+                if (lesson.id === "CAT06-05") {
+                    addButton("もう一度やってみる", () => {
+                        resetContactPracticeState();
+                        showStage("practice");
+                    });
+                    addLink("教材一覧へ戻る", categoryUrl());
+                }
+
+                addLink("ホームへ戻る", "./index.html");
+
+                break;
+
+            case "result":
+
+                renderer.result();
+
+                addButton("もう一度やってみる", () => {
+
+                    if (lesson.type === "stopwatch") {
+                        resetStopwatchState();
+                    } else if (lesson.type === "time-calculation") {
+                        resetTimeCalculationState();
+                    } else if (lesson.type === "scenario-choice") {
+                        resetScenarioChoiceState();
+                    } else if (lesson.type === "contact-practice") {
+                        resetContactPracticeState();
+                    } else {
+                        selectedItems.clear();
+                    }
+                    showStage("practice");
+
+                }, true);
+
+                addButton(
+                    "前へ",
+                    () => showStage("practice")
+                );
+
+                addConsultationLink();
+
+                addLink("教材一覧へ戻る", categoryUrl());
+                addLink("ホームへ戻る", "./index.html");
+
+                break;
+        }
+
+        // 画面切り替え後の読み上げ・操作への配慮
+        if (moveFocus) {
+
+            const heading = stage.querySelector("h2");
+
+            if (heading) {
+                heading.tabIndex = -1;
+                heading.focus();
+            }
+        }
+    }
+
+    // 中断時の確認ダイアログ
+    function confirmLeave(href) {
+
+        const dialog = document.createElement("dialog");
+
+        dialog.className = "leave-dialog";
+
+        const heading = createElement(
+            "h2",
+            "教材を中断しますか？"
+        );
+
+        heading.id = "leave-dialog-title";
+
+        dialog.setAttribute(
+            "aria-labelledby",
+            heading.id
+        );
+
+        dialog.appendChild(heading);
+
+        dialog.appendChild(
+            createElement(
+                "p",
+                "ここまでの操作内容は保存されません。"
+            )
+        );
+
+        const buttons = createElement(
+            "div",
+            undefined,
+            "lesson-actions"
+        );
+
+        const continueButton = createElement(
+            "button",
+            "続ける",
+            "button button-primary"
+        );
+
+        continueButton.type = "button";
+
+        continueButton.addEventListener("click", () => {
+            dialog.close();
+        });
+
+        const leaveButton = createElement(
+            "button",
+            "やめる",
+            "button button-secondary"
+        );
+
+        leaveButton.type = "button";
+
+        leaveButton.addEventListener("click", () => {
+
+            selectedItems.clear();
+            resetStopwatchState();
+            resetTimeCalculationState();
+            resetScenarioChoiceState();
+            resetContactPracticeState();
+            consultationReturnState = null;
+            window.location.assign(href);
+
+        });
+
+        buttons.appendChild(continueButton);
+        buttons.appendChild(leaveButton);
+        dialog.appendChild(buttons);
+
+        dialog.addEventListener("close", () => {
+            dialog.remove();
+        }, { once: true });
+
+        document.body.appendChild(dialog);
+
+        dialog.showModal();
+        continueButton.focus();
+    }
+
+    // 未確認の入力がある場合のみ中断確認
+    document.addEventListener("click", event => {
+
+        const link = event.target.closest("a[href]");
+
+        if (!link || event.defaultPrevented) {
+            return;
+        }
+
+        if (event.ctrlKey || event.metaKey ||
+            event.shiftKey || event.altKey) {
+            return;
+        }
+
+        const hasUnfinishedProgress = selectedItems.size > 0 ||
+            (lesson && lesson.type === "stopwatch" && hasStopwatchProgress()) ||
+            (lesson && lesson.type === "time-calculation" &&
+                hasTimeCalculationProgress()) ||
+            (lesson && lesson.type === "scenario-choice" &&
+                hasScenarioChoiceProgress()) ||
+            (lesson && lesson.type === "contact-practice" &&
+                (selectedContactSituationId !== null ||
+                    (consultationReturnState &&
+                        consultationReturnState.stage !== "result" &&
+                        (consultationReturnState.situationId !== null ||
+                            consultationReturnState.actionIds.length > 0))));
+
+        if (currentStage !== "result" && hasUnfinishedProgress) {
+
+            event.preventDefault();
+
+            confirmLeave(link.href);
+        }
+    });
+
+    // 教材データの確認
+    function isValidLesson(data) {
+
+        if (data.id === "CAT06-05" &&
+            (data.categoryId !== "CAT06" || data.type !== "contact-practice")) {
+            return false;
+        }
+
+        if (data.type === "scenario-choice") {
+            const requiredString = value => typeof value === "string" &&
+                value.trim() !== "";
+            const hasApprovedIds = (items, ids) => Array.isArray(items) &&
+                items.length === ids.length &&
+                items.every(item => item && requiredString(item.id) &&
+                    requiredString(item.label) && requiredString(item.guidance)) &&
+                new Set(items.map(item => item.id)).size === ids.length &&
+                ids.every(id => items.some(item => item.id === id));
+            return requiredString(data.description) &&
+                requiredString(data.instruction) &&
+                requiredString(data.situationQuestion) &&
+                requiredString(data.actionQuestion) &&
+                requiredString(data.unansweredGuidance) &&
+                requiredString(data.note) &&
+                requiredString(data.reflection) &&
+                hasApprovedIds(data.situations, scenarioSituationIds) &&
+                hasApprovedIds(data.actions, scenarioActionIds);
+        }
+
+        if (data.type === "contact-practice") {
+            const requiredString = value => typeof value === "string" &&
+                value.trim() !== "";
+            const situationIds = getContactSituationIds(data);
+            return (data.id !== "CAT06-05" || requiredString(data.reflection)) &&
+                requiredString(data.description) &&
+                requiredString(data.practiceNotice) &&
+                requiredString(data.situationQuestion) &&
+                requiredString(data.note) &&
+                requiredString(data.exampleHeading) &&
+                requiredString(data.exampleNotice) &&
+                requiredString(data.unansweredHeading) &&
+                requiredString(data.unansweredGuidance) &&
+                requiredString(data.priorityNotice) &&
+                Array.isArray(data.situations) &&
+                data.situations.length === situationIds.length &&
+                data.situations.every(item => item && typeof item === "object") &&
+                new Set(data.situations.map(item => item.id)).size ===
+                    situationIds.length &&
+                situationIds.every(id => data.situations.some(item =>
+                    item && item.id === id && requiredString(item.label) &&
+                    requiredString(item.example)));
+        }
+
+        if (data.type === "stopwatch") {
+            return (
+                typeof data.description === "string" &&
+                typeof data.instruction === "string" &&
+                typeof data.reflection === "string" &&
+                typeof data.note === "string" &&
+                Array.isArray(data.actions) &&
+                data.actions.length > 0 &&
+                data.actions.every(
+                    action => typeof action === "string" &&
+                        action.trim() !== ""
+                ) &&
+                Number.isInteger(data.predictionMin) &&
+                Number.isInteger(data.predictionMax) &&
+                data.predictionMin >= 1 &&
+                data.predictionMin <= data.predictionMax
+            );
+        }
+
+        if (data.type === "time-calculation") {
+            const validInteger = (value, min, max) =>
+                Number.isInteger(value) && value >= min && value <= max;
+            const start = data.departureHour * 60 + data.departureMinute -
+                data.preparationMinutes;
+            return typeof data.description === "string" &&
+                typeof data.instruction === "string" &&
+                typeof data.note === "string" &&
+                typeof data.reflection === "string" &&
+                validInteger(data.departureHour, 0, 23) &&
+                validInteger(data.departureMinute, 0, 59) &&
+                validInteger(data.preparationMinutes, 1, 1439) &&
+                start >= 0 && start <= 1439;
+        }
+
+        return (
+            data.type === "checklist" &&
+            typeof data.description === "string" &&
+            typeof data.instruction === "string" &&
+            typeof data.reflection === "string" &&
+            Array.isArray(data.items) &&
+            data.items.length > 0 &&
+            data.items.every(
+                item => typeof item === "string" &&
+                    item.trim() !== ""
+            )
+        );
+    }
+
+    // 教材の初期表示
+    async function initializeLesson() {
+
+        try {
+
+            const params = new URLSearchParams(
+                window.location.search
+            );
+
+            const lessonId = params.get("id");
+
+            catalog = await loadCatalog();
+
+            lesson = catalog.lessons.find(
+                item =>
+                    item.id === lessonId &&
+                    item.published === true
+            );
+
+            // 未公開・存在しない教材は表示しない
+            if (!lesson) {
+
+                message.textContent =
+                    "この教材は現在利用できません。ホームへ戻って選び直してください。";
+
+                return;
+            }
+
+            category = catalog.categories.find(
+                item => item.id === lesson.categoryId
+            );
+
+            if (!category || !isValidLesson(lesson)) {
+                throw new Error("教材データが正しくありません。");
+            }
+
+            document.getElementById(
+                "lesson-category"
+            ).textContent = category.name;
+
+            document.getElementById(
+                "lesson-title"
+            ).textContent = lesson.name;
+
+            const backLink = document.getElementById(
+                "category-back-link"
+            );
+
+            backLink.href = categoryUrl();
+            backLink.hidden = false;
+
+            document.title =
+                lesson.name + " | くらしのしおり";
+
+            selectedItems.clear();
+            resetStopwatchState();
+            resetTimeCalculationState();
+            resetScenarioChoiceState();
+            resetContactPracticeState();
+
+            currentStage = lesson.type === "contact-practice" ?
+                "practice" : "intro";
+            showStage(currentStage, false);
+
+            message.hidden = true;
+            content.hidden = false;
+
+        } catch (error) {
+
+            console.error("教材の読み込みに失敗しました。", error);
+
+            content.hidden = true;
+            message.hidden = false;
+
+            message.textContent =
+                "教材情報を読み込めませんでした。ホームへ戻って、もう一度お試しください。";
+        }
+    }
+
+    // 別ページへ移動するときは入力を破棄
+    window.addEventListener("pagehide", () => {
+        selectedItems.clear();
+        resetStopwatchState();
+        resetTimeCalculationState();
+        resetScenarioChoiceState();
+        resetContactPracticeState();
+        consultationReturnState = null;
+    });
+
+    // ブラウザの履歴から復帰した場合も初期化
+    window.addEventListener("pageshow", event => {
+
+        if (event.persisted) {
+            window.location.reload();
+        }
+
+    });
+
+    document.addEventListener(
+        "DOMContentLoaded",
+        initializeLesson
+    );
+
+})();

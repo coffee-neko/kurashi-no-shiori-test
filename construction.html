@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>工事中｜くらしのしおり</title>
+
+    <link rel="icon" type="image/png" href="./images/favicon.png">
+
+    <link rel="stylesheet" href="./css/style.css">
+</head>
+
+<body>
+
+    <!-- 共通ヘッダー -->
+    <header class="site-header">
+
+        <p class="site-notice">
+            <strong>検品専用サイト・未完成の教材を含みます</strong>
+        </p>
+
+        <p class="site-notice">
+            このサイトは卒業制作による学習用作品です。
+        </p>
+
+    </header>
+
+
+    <!-- 共通工事中画面 -->
+    <main class="container construction-container">
+
+        <section class="construction-content">
+
+            <h1>工事中</h1>
+
+            <!-- 工事中イラスト -->
+            <picture>
+
+                <!-- 動きを減らす設定の場合は静止画 -->
+                <source media="(prefers-reduced-motion: reduce)" srcset="./images/under-construction.png">
+
+                <!-- 通常はアニメーション -->
+                <img class="construction-image" src="./images/under-construction.gif" alt="ネコとウサギが工事をしています。" width="240"
+                    height="180">
+
+            </picture>
+
+            <div class="construction-message">
+
+                <p>
+                    このカテゴリーは、ただいま準備中です。
+                </p>
+
+                <p>
+                    今は、まだ使うことができません。
+                </p>
+
+            </div>
+
+            <a class="button button-primary" href="./index.html">
+                ホームへ戻る
+            </a>
+
+        </section>
+
+    </main>
+
+
+    <!-- 共通フッター -->
+    <footer class="site-footer">
+
+        <a class="footer-link" href="./about.html">
+            くらしのしおりについて
+        </a>
+
+        <p>
+            このサイトは卒業制作による学習用作品です。
+        </p>
+
+        <p>
+            実在する事業所・団体・サービスとは関係ありません。
+        </p>
+
+    </footer>
+
+</body>
+
+</html>
