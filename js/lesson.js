@@ -241,7 +241,15 @@
         }
     }
 
-    function appendHealthNotice() {
+    function isCleaningChecklist(data) {
+        return data.id === "CAT04-02" || data.id === "CAT04-06";
+    }
+
+    function isExtendedChecklist(data) {
+        return data.id === "CAT02-07" || isCleaningChecklist(data);
+    }
+
+    function appendChecklistNotice() {
         stage.appendChild(createElement("p", lesson.practiceNotice, "note"));
         stage.appendChild(createElement("p", lesson.priorityNotice, "warning"));
     }
@@ -262,8 +270,8 @@
         });
         stage.appendChild(description);
 
-        if (lesson.id === "CAT02-07") {
-            appendHealthNotice();
+        if (isExtendedChecklist(lesson)) {
+            appendChecklistNotice();
         }
 
         if (lesson.type === "time-calculation") {
@@ -296,12 +304,12 @@
     // チェックリスト形式の練習
     function renderChecklistPractice() {
 
-        const isHealthChecklist = lesson.id === "CAT02-07";
+        const extendedChecklist = isExtendedChecklist(lesson);
         stage.appendChild(
-            createElement("h2", isHealthChecklist ? lesson.practiceHeading : "持ち物を確認しよう")
+            createElement("h2", extendedChecklist ? lesson.practiceHeading : "持ち物を確認しよう")
         );
-        if (isHealthChecklist) {
-            appendHealthNotice();
+        if (extendedChecklist) {
+            appendChecklistNotice();
         }
 
         stage.appendChild(
@@ -348,7 +356,7 @@
         stage.appendChild(
             createElement(
                 "p",
-                isHealthChecklist ? lesson.note : "すべてチェックしなくても進めます。",
+                extendedChecklist ? lesson.note : "すべてチェックしなくても進めます。",
                 "note"
             )
         );
@@ -369,10 +377,11 @@
             (_, index) => !selectedItems.has(index)
         );
 
-        if (lesson.id === "CAT02-07") {
-            appendHealthNotice();
+        if (isExtendedChecklist(lesson)) {
+            appendChecklistNotice();
             if (checked.length > 0) {
-                appendResultList("選んだ確認の観点", checked);
+                appendResultList(isCleaningChecklist(lesson) ?
+                    lesson.resultHeading : "選んだ確認の観点", checked);
             } else {
                 stage.appendChild(createElement("p", lesson.unansweredGuidance));
             }
@@ -1141,7 +1150,7 @@
                         showStage("practice");
                     });
                     addLink("教材一覧へ戻る", categoryUrl());
-                } else if (lesson.id === "CAT02-07") {
+                } else if (isExtendedChecklist(lesson)) {
                     addLink("教材一覧へ戻る", categoryUrl());
                 }
 
@@ -1322,7 +1331,9 @@
             "CAT06-02": ["CAT06", "contact-practice"],
             "CAT01-06": ["CAT01", "contact-practice"],
             "CAT04-04": ["CAT04", "contact-practice"],
-            "CAT04-05": ["CAT04", "contact-practice"]
+            "CAT04-05": ["CAT04", "contact-practice"],
+            "CAT04-02": ["CAT04", "checklist"],
+            "CAT04-06": ["CAT04", "checklist"]
         };
         const expected = newLessonDefinitions[data.id];
         if (expected &&
@@ -1344,6 +1355,15 @@
                 data.unansweredGuidance, data.reflection].every(nonempty) &&
                 Array.isArray(data.items) && data.items.length === 5 &&
                 data.items.every(nonempty) && new Set(data.items).size === 5;
+        }
+
+        if (isCleaningChecklist(data)) {
+            const nonempty = value => typeof value === "string" && value.trim() !== "";
+            return [data.name, data.description, data.practiceNotice, data.priorityNotice,
+                data.practiceHeading, data.instruction, data.note, data.resultHeading,
+                data.unansweredGuidance, data.reflection].every(nonempty) &&
+                Array.isArray(data.items) && data.items.length === 4 &&
+                data.items.every(nonempty) && new Set(data.items).size === 4;
         }
 
         if (data.type === "scenario-choice") {
