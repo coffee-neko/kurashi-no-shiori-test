@@ -8,6 +8,7 @@
     let catalog = null;
     let currentStage = "intro";
     let consultationReturnState = null;
+    let healthConsultationReturnState = null;
 
     // チェックした項目を一時保持
     const selectedItems = new Set();
@@ -35,6 +36,8 @@
     const scenarioActionIds = ["ACT01", "ACT02", "ACT03", "ACT04"];
     const contactSituationIds = ["late", "absence", "unsure"];
     const phoneSituationIds = ["cannot-hear", "cannot-answer", "check-first", "unsure"];
+    const awarenessSituationIds = ["routine", "body-mood", "sleep-meals", "unsure"];
+    const healthContactSituationIds = ["difference", "when", "daily-life", "unsure"];
     let selectedContactSituationId = null;
 
     const stage = document.getElementById("lesson-stage");
@@ -162,10 +165,85 @@
         showStage("practice");
     }
 
+    // 体調教材からの相談練習も、画面内の一時状態だけで往復する。
+    function isHealthSource(data) {
+        return data.id === "CAT02-06" || data.id === "CAT02-07";
+    }
+
+    function getAvailableHealthContactLesson() {
+        const contact = catalog && catalog.lessons.find(item =>
+            item && item.id === "CAT06-02" && item.published === true);
+        return contact && isValidLesson(contact) &&
+            catalog.categories.some(item => item.id === "CAT06") ? contact : null;
+    }
+
+    function isHealthConsultation() {
+        return healthConsultationReturnState !== null && lesson &&
+            lesson.id === "CAT06-02";
+    }
+
+    function updateHealthLessonHeading() {
+        document.getElementById("lesson-category").textContent = category.name;
+        document.getElementById("lesson-title").textContent = lesson.name;
+        document.getElementById("category-back-link").href = categoryUrl();
+        document.title = lesson.name + " | くらしのしおり";
+    }
+
+    function startHealthConsultation() {
+        const contact = getAvailableHealthContactLesson();
+        if (!contact || !isHealthSource(lesson) || healthConsultationReturnState) {
+            return;
+        }
+
+        healthConsultationReturnState = {
+            lesson,
+            category,
+            stage: currentStage,
+            situationId: selectedContactSituationId,
+            itemIndexes: Array.from(selectedItems)
+        };
+        selectedItems.clear();
+        resetContactPracticeState();
+        lesson = contact;
+        category = catalog.categories.find(item => item.id === contact.categoryId);
+        updateHealthLessonHeading();
+        showStage("practice");
+    }
+
+    function restoreHealthConsultationSource() {
+        if (!isHealthConsultation()) {
+            return;
+        }
+
+        const source = healthConsultationReturnState;
+        lesson = source.lesson;
+        category = source.category;
+        healthConsultationReturnState = null;
+        resetContactPracticeState();
+        selectedContactSituationId = source.situationId;
+        selectedItems.clear();
+        source.itemIndexes.forEach(index => selectedItems.add(index));
+        updateHealthLessonHeading();
+        showStage(source.stage);
+    }
+
+    function hasUnfinishedHealthConsultation() {
+        const source = healthConsultationReturnState;
+        return isHealthConsultation() && source.stage !== "result" &&
+            (source.situationId !== null || source.itemIndexes.length > 0);
+    }
+
     function addConsultationLink() {
         if (lesson.id === "CAT01-05" && getAvailableContactLesson()) {
             addButton("相談の練習をする", startContactConsultation);
+        } else if (isHealthSource(lesson) && getAvailableHealthContactLesson()) {
+            addButton("体調について相談する練習へ", startHealthConsultation);
         }
+    }
+
+    function appendHealthNotice() {
+        stage.appendChild(createElement("p", lesson.practiceNotice, "note"));
+        stage.appendChild(createElement("p", lesson.priorityNotice, "warning"));
     }
 
     // 教材説明
@@ -183,6 +261,10 @@
             description.appendChild(document.createTextNode(line));
         });
         stage.appendChild(description);
+
+        if (lesson.id === "CAT02-07") {
+            appendHealthNotice();
+        }
 
         if (lesson.type === "time-calculation") {
             stage.appendChild(
@@ -214,9 +296,13 @@
     // チェックリスト形式の練習
     function renderChecklistPractice() {
 
+        const isHealthChecklist = lesson.id === "CAT02-07";
         stage.appendChild(
-            createElement("h2", "持ち物を確認しよう")
+            createElement("h2", isHealthChecklist ? lesson.practiceHeading : "持ち物を確認しよう")
         );
+        if (isHealthChecklist) {
+            appendHealthNotice();
+        }
 
         stage.appendChild(
             createElement("p", lesson.instruction)
@@ -262,7 +348,7 @@
         stage.appendChild(
             createElement(
                 "p",
-                "すべてチェックしなくても進めます。",
+                isHealthChecklist ? lesson.note : "すべてチェックしなくても進めます。",
                 "note"
             )
         );
@@ -283,8 +369,18 @@
             (_, index) => !selectedItems.has(index)
         );
 
-        appendResultList("選んだ項目", checked);
-        appendResultList("選ばなかった項目", unchecked);
+        if (lesson.id === "CAT02-07") {
+            appendHealthNotice();
+            if (checked.length > 0) {
+                appendResultList("選んだ確認の観点", checked);
+            } else {
+                stage.appendChild(createElement("p", lesson.unansweredGuidance));
+            }
+            stage.appendChild(createElement("p", lesson.note, "note"));
+        } else {
+            appendResultList("選んだ項目", checked);
+            appendResultList("選ばなかった項目", unchecked);
+        }
 
         stage.appendChild(
             createElement(
@@ -374,14 +470,23 @@
     }
 
     function getContactSituationIds(data) {
-        return data.id === "CAT06-05" ? phoneSituationIds : contactSituationIds;
+        switch (data.id) {
+            case "CAT06-05": return phoneSituationIds;
+            case "CAT02-06": return awarenessSituationIds;
+            case "CAT06-02": return healthContactSituationIds;
+            default: return contactSituationIds;
+        }
+    }
+
+    function isExtendedContactPractice(data) {
+        return ["CAT06-05", "CAT02-06", "CAT06-02"].includes(data.id);
     }
 
     function renderContactPracticePractice() {
-        const isPhonePractice = lesson.id === "CAT06-05";
+        const extendedPractice = isExtendedContactPractice(lesson);
         stage.appendChild(createElement("h2", lesson.situationQuestion));
         stage.appendChild(createElement("p", lesson.practiceNotice, "note"));
-        if (isPhonePractice) {
+        if (extendedPractice) {
             stage.appendChild(createElement("p", lesson.priorityNotice, "warning"));
             stage.appendChild(createElement("p", lesson.description));
         }
@@ -393,7 +498,7 @@
         const responseText = createElement("p");
         const exampleNotice = createElement("p", lesson.exampleNotice, "note");
 
-        if (isPhonePractice) {
+        if (extendedPractice) {
             response.setAttribute("aria-live", "polite");
             response.setAttribute("aria-atomic", "true");
         }
@@ -433,7 +538,7 @@
         stage.appendChild(group);
         stage.appendChild(createElement("p", lesson.note, "note"));
         stage.appendChild(response);
-        if (isPhonePractice) {
+        if (extendedPractice) {
             stage.appendChild(createElement("h3", "振り返り"));
             stage.appendChild(createElement("p", lesson.reflection, "note"));
         } else {
@@ -1021,15 +1126,19 @@
 
                 if (isContactConsultation()) {
                     addButton("元の教材に戻る", restoreConsultationSource);
+                } else if (isHealthConsultation()) {
+                    addButton("元の教材に戻る", restoreHealthConsultationSource);
                 } else {
                     addConsultationLink();
                 }
 
-                if (lesson.id === "CAT06-05") {
+                if (isExtendedContactPractice(lesson)) {
                     addButton("もう一度やってみる", () => {
                         resetContactPracticeState();
                         showStage("practice");
                     });
+                    addLink("教材一覧へ戻る", categoryUrl());
+                } else if (lesson.id === "CAT02-07") {
                     addLink("教材一覧へ戻る", categoryUrl());
                 }
 
@@ -1145,6 +1254,7 @@
             resetScenarioChoiceState();
             resetContactPracticeState();
             consultationReturnState = null;
+            healthConsultationReturnState = null;
             window.location.assign(href);
 
         });
@@ -1188,7 +1298,8 @@
                     (consultationReturnState &&
                         consultationReturnState.stage !== "result" &&
                         (consultationReturnState.situationId !== null ||
-                            consultationReturnState.actionIds.length > 0))));
+                            consultationReturnState.actionIds.length > 0)))) ||
+            hasUnfinishedHealthConsultation();
 
         if (currentStage !== "result" && hasUnfinishedProgress) {
 
@@ -1201,9 +1312,31 @@
     // 教材データの確認
     function isValidLesson(data) {
 
-        if (data.id === "CAT06-05" &&
-            (data.categoryId !== "CAT06" || data.type !== "contact-practice")) {
+        const newLessonDefinitions = {
+            "CAT06-05": ["CAT06", "contact-practice"],
+            "CAT02-06": ["CAT02", "contact-practice"],
+            "CAT02-07": ["CAT02", "checklist"],
+            "CAT06-02": ["CAT06", "contact-practice"]
+        };
+        const expected = newLessonDefinitions[data.id];
+        if (expected &&
+            (data.categoryId !== expected[0] || data.type !== expected[1])) {
             return false;
+        }
+
+        if (isHealthSource(data) || data.id === "CAT06-02") {
+            if (typeof data.name !== "string" || !data.name.trim()) {
+                return false;
+            }
+        }
+
+        if (data.id === "CAT02-07") {
+            const nonempty = value => typeof value === "string" && value.trim() !== "";
+            return [data.description, data.practiceNotice, data.priorityNotice,
+                data.practiceHeading, data.instruction, data.note,
+                data.unansweredGuidance, data.reflection].every(nonempty) &&
+                Array.isArray(data.items) && data.items.length === 5 &&
+                data.items.every(nonempty) && new Set(data.items).size === 5;
         }
 
         if (data.type === "scenario-choice") {
@@ -1230,7 +1363,7 @@
             const requiredString = value => typeof value === "string" &&
                 value.trim() !== "";
             const situationIds = getContactSituationIds(data);
-            return (data.id !== "CAT06-05" || requiredString(data.reflection)) &&
+            return (!isExtendedContactPractice(data) || requiredString(data.reflection)) &&
                 requiredString(data.description) &&
                 requiredString(data.practiceNotice) &&
                 requiredString(data.situationQuestion) &&
@@ -1385,6 +1518,7 @@
         resetScenarioChoiceState();
         resetContactPracticeState();
         consultationReturnState = null;
+        healthConsultationReturnState = null;
     });
 
     // ブラウザの履歴から復帰した場合も初期化
