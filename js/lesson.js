@@ -474,12 +474,15 @@
             case "CAT06-05": return phoneSituationIds;
             case "CAT02-06": return awarenessSituationIds;
             case "CAT06-02": return healthContactSituationIds;
+            case "CAT01-06": return ["check-change", "replan", "consult", "pause"];
+            case "CAT04-04": return ["near-use", "return-place", "visible-cue", "try-adjust"];
+            case "CAT04-05": return ["one-item", "one-area", "one-kind", "pause-help"];
             default: return contactSituationIds;
         }
     }
 
     function isExtendedContactPractice(data) {
-        return ["CAT06-05", "CAT02-06", "CAT06-02"].includes(data.id);
+        return ["CAT06-05", "CAT02-06", "CAT06-02", "CAT01-06", "CAT04-04", "CAT04-05"].includes(data.id);
     }
 
     function renderContactPracticePractice() {
@@ -1316,7 +1319,10 @@
             "CAT06-05": ["CAT06", "contact-practice"],
             "CAT02-06": ["CAT02", "contact-practice"],
             "CAT02-07": ["CAT02", "checklist"],
-            "CAT06-02": ["CAT06", "contact-practice"]
+            "CAT06-02": ["CAT06", "contact-practice"],
+            "CAT01-06": ["CAT01", "contact-practice"],
+            "CAT04-04": ["CAT04", "contact-practice"],
+            "CAT04-05": ["CAT04", "contact-practice"]
         };
         const expected = newLessonDefinitions[data.id];
         if (expected &&
@@ -1324,7 +1330,8 @@
             return false;
         }
 
-        if (isHealthSource(data) || data.id === "CAT06-02") {
+        if (isHealthSource(data) || data.id === "CAT06-02" ||
+            data.id === "CAT01-06" || data.id === "CAT04-04" || data.id === "CAT04-05") {
             if (typeof data.name !== "string" || !data.name.trim()) {
                 return false;
             }
