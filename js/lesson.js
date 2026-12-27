@@ -495,12 +495,15 @@
             case "CAT05-01": return ["seat-space", "topic-choice", "ask-preference", "alone-time"];
             case "CAT05-02": return ["say-words", "write-note", "not-now", "consult"];
             case "CAT05-04": return ["ask-again", "confirm-detail", "think-time", "pause-talk"];
+            case "CAT05-03": return ["decline-words", "decline-note", "hold-reply", "seek-advice"];
+            case "CAT05-05": return ["express-view", "check-view", "keep-difference", "pause-discussion"];
+            case "CAT05-06": return ["move-seat", "pause-contact", "adjust-time", "seek-support"];
             default: return contactSituationIds;
         }
     }
 
     function isExtendedContactPractice(data) {
-        return ["CAT06-05", "CAT02-06", "CAT06-02", "CAT01-06", "CAT04-04", "CAT04-05", "CAT06-04", "CAT06-03", "CAT01-04", "CAT05-01", "CAT05-02", "CAT05-04"].includes(data.id);
+        return ["CAT06-05", "CAT02-06", "CAT06-02", "CAT01-06", "CAT04-04", "CAT04-05", "CAT06-04", "CAT06-03", "CAT01-04", "CAT05-01", "CAT05-02", "CAT05-04", "CAT05-03", "CAT05-05", "CAT05-06"].includes(data.id);
     }
 
     function renderContactPracticePractice() {
@@ -1617,7 +1620,10 @@
             "CAT06-04": ["CAT06", "contact-practice"],
             "CAT05-01": ["CAT05", "contact-practice"],
             "CAT05-02": ["CAT05", "contact-practice"],
-            "CAT05-04": ["CAT05", "contact-practice"]
+            "CAT05-04": ["CAT05", "contact-practice"],
+            "CAT05-03": ["CAT05", "contact-practice"],
+            "CAT05-05": ["CAT05", "contact-practice"],
+            "CAT05-06": ["CAT05", "contact-practice"]
         };
         const expected = newLessonDefinitions[data.id];
         if (expected &&
@@ -1628,7 +1634,8 @@
         if (isHealthSource(data) || data.id === "CAT06-02" ||
             data.id === "CAT01-06" || data.id === "CAT04-04" || data.id === "CAT04-05" ||
             data.id === "CAT06-04" || data.id === "CAT06-03" || data.id === "CAT01-04" ||
-            data.id === "CAT05-01" || data.id === "CAT05-02" || data.id === "CAT05-04") {
+            data.id === "CAT05-01" || data.id === "CAT05-02" || data.id === "CAT05-04" ||
+            data.id === "CAT05-03" || data.id === "CAT05-05" || data.id === "CAT05-06") {
             if (typeof data.name !== "string" || !data.name.trim()) {
                 return false;
             }
