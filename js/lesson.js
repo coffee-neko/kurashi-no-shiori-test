@@ -21,6 +21,9 @@
     let stopwatchStartedAt = null;
     let stopwatchTimerId = null;
 
+    // CAT04-01専用の一時状態（既存ストップウォッチとは独立）
+    let countdownController = null;
+
     // 時刻計算教材の一時状態
     let timeHourValue = "";
     let timeMinuteValue = "";
@@ -483,6 +486,7 @@
             case "CAT06-05": return phoneSituationIds;
             case "CAT02-06": return awarenessSituationIds;
             case "CAT06-02": return healthContactSituationIds;
+            case "CAT01-04": return ["early-prep", "travel-buffer", "prepare-ahead", "check-time"];
             case "CAT01-06": return ["check-change", "replan", "consult", "pause"];
             case "CAT04-04": return ["near-use", "return-place", "visible-cue", "try-adjust"];
             case "CAT04-05": return ["one-item", "one-area", "one-kind", "pause-help"];
@@ -493,7 +497,7 @@
     }
 
     function isExtendedContactPractice(data) {
-        return ["CAT06-05", "CAT02-06", "CAT06-02", "CAT01-06", "CAT04-04", "CAT04-05", "CAT06-04", "CAT06-03"].includes(data.id);
+        return ["CAT06-05", "CAT02-06", "CAT06-02", "CAT01-06", "CAT04-04", "CAT04-05", "CAT06-04", "CAT06-03", "CAT01-04"].includes(data.id);
     }
 
     function renderContactPracticePractice() {
@@ -1047,6 +1051,248 @@
         stage.appendChild(createElement("p", lesson.reflection, "note"));
     }
 
+    // CAT04-01 専用：ストップウォッチの計測状態・タイマーを共用しない。
+    function isCountdownLesson(data) {
+        return data && data.id === "CAT04-01" && data.type === "countdown-practice";
+    }
+
+    function disposeCountdown() {
+        if (countdownController) {
+            countdownController.dispose();
+            countdownController = null;
+        }
+    }
+
+    function renderCountdownPractice() {
+        disposeCountdown();
+        const data = lesson;
+        const fullMs = data.durationSeconds * 1000;
+        let state = "ready";
+        let remainingMs = fullMs;
+        let startedAt = null;
+        let lastClock = null;
+        let intervalId = null;
+        let generation = 0;
+        let disposed = false;
+
+        stage.appendChild(createElement("h2", data.practiceHeading));
+        stage.appendChild(createElement("p", data.description));
+        stage.appendChild(createElement("h3", data.exampleHeading));
+        stage.appendChild(createElement("p", data.exampleText));
+        stage.appendChild(createElement("p", data.practiceNotice, "note"));
+        stage.appendChild(createElement("p", data.priorityNotice, "warning"));
+        data.timerDescription.split("\n\n").forEach(text => {
+            stage.appendChild(createElement("p", text));
+        });
+
+        const group = createElement("div");
+        group.appendChild(createElement("h3", data.timerHeading));
+        const display = createElement("p");
+        display.setAttribute("role", "timer");
+        display.setAttribute("aria-label", "残り時間");
+        display.setAttribute("aria-live", "off");
+        group.appendChild(display);
+        const primary = createElement("button", undefined, "button button-primary");
+        const secondary = createElement("button", undefined, "button button-secondary");
+        primary.type = secondary.type = "button";
+        group.appendChild(primary);
+        group.appendChild(secondary);
+        stage.appendChild(group);
+        const notice = createElement("p", undefined, "note");
+        notice.setAttribute("role", "status");
+        notice.setAttribute("aria-live", "polite");
+        notice.setAttribute("aria-atomic", "true");
+        stage.appendChild(notice);
+        const reflection = createElement("h3", data.reflectionHeading);
+        reflection.tabIndex = -1;
+        stage.appendChild(reflection);
+        stage.appendChild(createElement("p", data.reflection, "note"));
+
+        // 表示更新は差分があるときだけ。毎秒の状態通知をしない。
+        function setText(element, value) {
+            if (element.textContent !== value) {
+                element.textContent = value;
+            }
+        }
+
+        function showRemaining(ms) {
+            setText(display, formatDuration(Math.ceil(Math.max(0, ms) / 1000)));
+        }
+
+        function syncView() {
+            const wording = data.timerStates[state];
+            if (state === "running" || state === "pausedManual" || state === "pausedOther") {
+                showRemaining(remainingMs);
+            } else {
+                setText(display, wording.display);
+            }
+            setText(notice, wording.message);
+            setText(primary, wording.primary);
+            setText(secondary, wording.secondary);
+            primary.disabled = state === "unavailable";
+        }
+
+        function readClock() {
+            try {
+                const value = performance.now();
+                return Number.isFinite(value) && value >= 0 ? value : null;
+            } catch (error) {
+                return null;
+            }
+        }
+
+        function canTime() {
+            return typeof window.setInterval === "function" &&
+                typeof window.clearInterval === "function" &&
+                (document.visibilityState === "visible" || document.visibilityState === "hidden") &&
+                readClock() !== null;
+        }
+
+        // 世代を先に無効にし、解除済みの遅延コールバックを無害化する。
+        function clearUpdate() {
+            generation++;
+            if (intervalId !== null) {
+                window.clearInterval(intervalId);
+                intervalId = null;
+            }
+            startedAt = null;
+            lastClock = null;
+        }
+
+        function finish(next) {
+            clearUpdate();
+            remainingMs = 0;
+            state = next;
+            syncView();
+        }
+
+        // 計時区間の実時間差を使用。intervalの呼出回数は数えない。
+        function sample() {
+            if (state !== "running" || disposed) return null;
+            const now = readClock();
+            if (now === null || now < lastClock) {
+                finish("unavailable");
+                return null;
+            }
+            lastClock = now;
+            const ms = Math.max(0, remainingMs - (now - startedAt));
+            if (ms === 0) {
+                finish("finishedTime");
+                return null;
+            }
+            return ms;
+        }
+
+        function pause(reason) {
+            if (state !== "running" || disposed) return;
+            const ms = sample();
+            // 0到達や利用不可を、停止・再開で上書きしない。
+            if (ms === null) return;
+            remainingMs = ms;
+            clearUpdate();
+            state = reason;
+            syncView();
+        }
+
+        function begin() {
+            if (disposed || (state !== "ready" && state !== "pausedManual" && state !== "pausedOther")) return;
+            if (!canTime()) {
+                finish("unavailable");
+                return;
+            }
+            if (document.visibilityState !== "visible") return;
+            const now = readClock();
+            if (now === null) {
+                finish("unavailable");
+                return;
+            }
+            clearUpdate();
+            startedAt = lastClock = now;
+            state = "running";
+            syncView();
+            const token = generation;
+            try {
+                intervalId = window.setInterval(() => {
+                    if (disposed || state !== "running" || token !== generation) return;
+                    // 非表示イベントの処理が遅れた場合も、自動再開・継続を前提としない。
+                    if (document.visibilityState !== "visible") {
+                        pause("pausedOther");
+                        return;
+                    }
+                    const ms = sample();
+                    if (ms !== null) showRemaining(ms);
+                }, 250);
+            } catch (error) {
+                finish("unavailable");
+            }
+        }
+
+        function retry() {
+            clearUpdate();
+            remainingMs = fullMs;
+            state = canTime() ? "ready" : "unavailable";
+            syncView();
+        }
+
+        primary.addEventListener("click", () => {
+            if (disposed) return;
+            if (state === "running") {
+                pause("pausedManual");
+            } else if (state === "ready" || state === "pausedManual" || state === "pausedOther") {
+                begin();
+            } else if (state !== "unavailable") {
+                retry();
+            }
+        });
+        secondary.addEventListener("click", () => {
+            if (disposed) return;
+            if (state === "ready") {
+                finish("finishedUnused");
+            } else if (state === "running") {
+                if (sample() !== null) finish("finishedManual");
+            } else if (state === "pausedManual" || state === "pausedOther") {
+                finish("finishedManual");
+            }
+            reflection.focus();
+        });
+
+        state = canTime() ? "ready" : "unavailable";
+        syncView();
+        countdownController = {
+            pauseForVisibility() {
+                if (document.visibilityState !== "visible") pause("pausedOther");
+            },
+            prepareLeave() {
+                pause("pausedOther");
+                return state === "pausedManual" || state === "pausedOther";
+            },
+            dispose() {
+                disposed = true;
+                clearUpdate();
+                remainingMs = fullMs;
+                state = "ready";
+            }
+        };
+    }
+
+    function isValidCountdown(data) {
+        const nonempty = value => typeof value === "string" && value.trim() !== "";
+        const keys = ["ready", "running", "pausedManual", "pausedOther", "finishedTime",
+            "finishedManual", "finishedUnused", "unavailable"];
+        return isCountdownLesson(data) && data.categoryId === "CAT04" &&
+            data.durationSeconds === 180 &&
+            [data.name, data.practiceHeading, data.description, data.exampleHeading,
+                data.exampleText, data.practiceNotice, data.priorityNotice, data.timerHeading,
+                data.timerDescription, data.reflectionHeading, data.reflection,
+                data.countdownLeaveNotice].every(nonempty) &&
+            data.timerStates && typeof data.timerStates === "object" &&
+            !Array.isArray(data.timerStates) && Object.keys(data.timerStates).length === keys.length &&
+            keys.every(key => {
+                const item = data.timerStates[key];
+                return item && [item.display, item.message, item.primary, item.secondary].every(nonempty);
+            });
+    }
+
     // 教材形式ごとの処理
     const lessonTypes = {
         checklist: {
@@ -1067,6 +1313,9 @@
         },
         "contact-practice": {
             practice: renderContactPracticePractice
+        },
+        "countdown-practice": {
+            practice: renderCountdownPractice
         }
     };
 
@@ -1122,6 +1371,12 @@
             case "practice":
 
                 renderer.practice();
+
+                if (isCountdownLesson(lesson)) {
+                    addLink("教材一覧へ戻る", categoryUrl());
+                    addLink("ホームへ戻る", "./index.html");
+                    break;
+                }
 
                 if (lesson.type !== "contact-practice") {
                     addButton(
@@ -1207,7 +1462,7 @@
     }
 
     // 中断時の確認ダイアログ
-    function confirmLeave(href) {
+    function confirmLeave(href, countdownLink = null) {
 
         const dialog = document.createElement("dialog");
 
@@ -1233,6 +1488,10 @@
                 "ここまでの操作内容は保存されません。"
             )
         );
+
+        if (countdownLink) {
+            dialog.appendChild(createElement("p", lesson.countdownLeaveNotice));
+        }
 
         const buttons = createElement(
             "div",
@@ -1269,6 +1528,7 @@
             resetContactPracticeState();
             consultationReturnState = null;
             healthConsultationReturnState = null;
+            if (countdownLink) disposeCountdown();
             window.location.assign(href);
 
         });
@@ -1279,6 +1539,7 @@
 
         dialog.addEventListener("close", () => {
             dialog.remove();
+            if (countdownLink && countdownController) countdownLink.focus();
         }, { once: true });
 
         document.body.appendChild(dialog);
@@ -1298,6 +1559,15 @@
 
         if (event.ctrlKey || event.metaKey ||
             event.shiftKey || event.altKey) {
+            return;
+        }
+
+        if (countdownController) {
+            // 確認の前に時刻差を確定して停止。既に0なら通常の移動。
+            if (countdownController.prepareLeave()) {
+                event.preventDefault();
+                if (!document.querySelector(".leave-dialog")) confirmLeave(link.href, link);
+            }
             return;
         }
 
@@ -1325,12 +1595,16 @@
 
     // 教材データの確認
     function isValidLesson(data) {
+        if (data.id === "CAT04-01" || data.type === "countdown-practice") {
+            return isValidCountdown(data);
+        }
 
         const newLessonDefinitions = {
             "CAT06-05": ["CAT06", "contact-practice"],
             "CAT02-06": ["CAT02", "contact-practice"],
             "CAT02-07": ["CAT02", "checklist"],
             "CAT06-02": ["CAT06", "contact-practice"],
+            "CAT01-04": ["CAT01", "contact-practice"],
             "CAT01-06": ["CAT01", "contact-practice"],
             "CAT04-04": ["CAT04", "contact-practice"],
             "CAT04-05": ["CAT04", "contact-practice"],
@@ -1347,7 +1621,7 @@
 
         if (isHealthSource(data) || data.id === "CAT06-02" ||
             data.id === "CAT01-06" || data.id === "CAT04-04" || data.id === "CAT04-05" ||
-            data.id === "CAT06-04" || data.id === "CAT06-03") {
+            data.id === "CAT06-04" || data.id === "CAT06-03" || data.id === "CAT01-04") {
             if (typeof data.name !== "string" || !data.name.trim()) {
                 return false;
             }
@@ -1523,7 +1797,7 @@
             resetScenarioChoiceState();
             resetContactPracticeState();
 
-            currentStage = lesson.type === "contact-practice" ?
+            currentStage = lesson.type === "contact-practice" || isCountdownLesson(lesson) ?
                 "practice" : "intro";
             showStage(currentStage, false);
 
@@ -1542,8 +1816,14 @@
         }
     }
 
+    // 画面非表示時の処理は新規カウントダウン専用。
+    document.addEventListener("visibilitychange", () => {
+        if (countdownController) countdownController.pauseForVisibility();
+    });
+
     // 別ページへ移動するときは入力を破棄
     window.addEventListener("pagehide", () => {
+        disposeCountdown();
         selectedItems.clear();
         resetStopwatchState();
         resetTimeCalculationState();
