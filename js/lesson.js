@@ -492,12 +492,15 @@
             case "CAT04-05": return ["one-item", "one-area", "one-kind", "pause-help"];
             case "CAT06-03": return ["payment", "living-money", "consult", "words"];
             case "CAT06-04": return ["start", "clarify", "help", "pause"];
+            case "CAT05-01": return ["seat-space", "topic-choice", "ask-preference", "alone-time"];
+            case "CAT05-02": return ["say-words", "write-note", "not-now", "consult"];
+            case "CAT05-04": return ["ask-again", "confirm-detail", "think-time", "pause-talk"];
             default: return contactSituationIds;
         }
     }
 
     function isExtendedContactPractice(data) {
-        return ["CAT06-05", "CAT02-06", "CAT06-02", "CAT01-06", "CAT04-04", "CAT04-05", "CAT06-04", "CAT06-03", "CAT01-04"].includes(data.id);
+        return ["CAT06-05", "CAT02-06", "CAT06-02", "CAT01-06", "CAT04-04", "CAT04-05", "CAT06-04", "CAT06-03", "CAT01-04", "CAT05-01", "CAT05-02", "CAT05-04"].includes(data.id);
     }
 
     function renderContactPracticePractice() {
@@ -1611,7 +1614,10 @@
             "CAT04-02": ["CAT04", "checklist"],
             "CAT04-06": ["CAT04", "checklist"],
             "CAT06-03": ["CAT06", "contact-practice"],
-            "CAT06-04": ["CAT06", "contact-practice"]
+            "CAT06-04": ["CAT06", "contact-practice"],
+            "CAT05-01": ["CAT05", "contact-practice"],
+            "CAT05-02": ["CAT05", "contact-practice"],
+            "CAT05-04": ["CAT05", "contact-practice"]
         };
         const expected = newLessonDefinitions[data.id];
         if (expected &&
@@ -1621,7 +1627,8 @@
 
         if (isHealthSource(data) || data.id === "CAT06-02" ||
             data.id === "CAT01-06" || data.id === "CAT04-04" || data.id === "CAT04-05" ||
-            data.id === "CAT06-04" || data.id === "CAT06-03" || data.id === "CAT01-04") {
+            data.id === "CAT06-04" || data.id === "CAT06-03" || data.id === "CAT01-04" ||
+            data.id === "CAT05-01" || data.id === "CAT05-02" || data.id === "CAT05-04") {
             if (typeof data.name !== "string" || !data.name.trim()) {
                 return false;
             }
