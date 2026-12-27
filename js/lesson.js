@@ -503,12 +503,14 @@
             case "CAT02-03": return ["drink-available", "drink-place", "drink-opportunity", "drink-support"];
             case "CAT02-04": return ["rest-place", "rest-opportunity", "bedtime-environment", "rest-support"];
             case "CAT02-05": return ["movement-everyday", "movement-access", "movement-rest", "movement-support"];
+            case "CAT03-01": return ["money-in-hand", "reserved-money", "available-example", "hold-decision"];
+            case "CAT03-03": return ["spent-some", "spent-all", "spent-none", "spent-unknown"];
             default: return contactSituationIds;
         }
     }
 
     function isExtendedContactPractice(data) {
-        return ["CAT06-05", "CAT02-06", "CAT06-02", "CAT01-06", "CAT04-04", "CAT04-05", "CAT06-04", "CAT06-03", "CAT01-04", "CAT05-01", "CAT05-02", "CAT05-04", "CAT05-03", "CAT05-05", "CAT05-06", "CAT02-01", "CAT02-02", "CAT02-03", "CAT02-04", "CAT02-05"].includes(data.id);
+        return ["CAT06-05", "CAT02-06", "CAT06-02", "CAT01-06", "CAT04-04", "CAT04-05", "CAT06-04", "CAT06-03", "CAT01-04", "CAT05-01", "CAT05-02", "CAT05-04", "CAT05-03", "CAT05-05", "CAT05-06", "CAT02-01", "CAT02-02", "CAT02-03", "CAT02-04", "CAT02-05", "CAT03-01", "CAT03-03"].includes(data.id);
     }
 
     function renderContactPracticePractice() {
@@ -1304,6 +1306,106 @@
             });
     }
 
+    // CAT03-02専用処理
+    function isMoneyShopping(data) {
+        return data && data.id === "CAT03-02" && data.type === "money-shopping";
+    }
+
+    const moneyProductIds = ["notebook", "pen", "folder"];
+
+    function isValidMoneyShopping(data) {
+        const nonempty = value => typeof value === "string" && value.trim() !== "";
+        if (!isMoneyShopping(data) || data.categoryId !== "CAT03" ||
+            data.name !== "お買い物の練習" ||
+            !Number.isSafeInteger(data.budgetYen) || data.budgetYen !== 800 ||
+            ![data.practiceHeading, data.practiceNotice, data.priorityNotice,
+                data.description, data.budgetLabel, data.itemsHeading, data.instruction,
+                data.note, data.summaryHeading, data.summaryNotice, data.reflection,
+                data.emptyNotice, data.selectedNotice, data.totalLabel,
+                data.underTemplate, data.equalNotice, data.overTemplate].every(nonempty) ||
+            data.underTemplate !== "予定の金額より［差］円少ないです。" ||
+            data.equalNotice !== "予定の金額と同じです。" ||
+            data.overTemplate !== "予定の金額を［差］円上回っています。" ||
+            !Array.isArray(data.products) || data.products.length !== moneyProductIds.length) {
+            return false;
+        }
+        const expected = [["ノート", 500], ["ペン", 300], ["ファイル", 200]];
+        return moneyProductIds.every((id, index) => {
+            const matches = data.products.filter(item => item && item.id === id);
+            return matches.length === 1 && matches[0].name === expected[index][0] &&
+                Number.isSafeInteger(matches[0].priceYen) &&
+                matches[0].priceYen === expected[index][1];
+        });
+    }
+
+    function moneyNumber(value) {
+        return value.toLocaleString("ja-JP");
+    }
+
+    function renderMoneyShoppingPractice() {
+        const data = lesson;
+        const products = orderedScenarioItems(data.products, moneyProductIds);
+        stage.appendChild(createElement("h2", data.practiceHeading));
+        stage.appendChild(createElement("p", data.practiceNotice, "note"));
+        stage.appendChild(createElement("p", data.priorityNotice, "warning"));
+        stage.appendChild(createElement("p", data.description));
+        stage.appendChild(createElement("p", data.budgetLabel + moneyNumber(data.budgetYen) + "円"));
+        stage.appendChild(createElement("h3", data.itemsHeading));
+        stage.appendChild(createElement("p", data.instruction));
+
+        const list = createElement("div", undefined, "checklist");
+        const summary = createElement("section", undefined, "contact-response");
+        summary.appendChild(createElement("h3", data.summaryHeading));
+        const live = createElement("div");
+        live.setAttribute("aria-live", "polite");
+        live.setAttribute("aria-atomic", "true");
+        const stateText = createElement("p");
+        const totalText = createElement("p");
+        const differenceText = createElement("p");
+        live.appendChild(stateText);
+        live.appendChild(totalText);
+        live.appendChild(differenceText);
+        summary.appendChild(live);
+        summary.appendChild(createElement("p", data.summaryNotice, "note"));
+
+        const updateSummary = () => {
+            const total = products.reduce((sum, product, index) =>
+                sum + (selectedItems.has(index) ? product.priceYen : 0), 0);
+            const difference = data.budgetYen - total;
+            stateText.textContent = selectedItems.size ? data.selectedNotice : data.emptyNotice;
+            totalText.textContent = data.totalLabel + moneyNumber(total) + "円";
+            differenceText.textContent = difference > 0
+                ? data.underTemplate.replace("［差］", moneyNumber(difference))
+                : difference === 0 ? data.equalNotice
+                    : data.overTemplate.replace("［差］", moneyNumber(-difference));
+        };
+
+        products.forEach((product, index) => {
+            const label = createElement("label", undefined, "checklist-item");
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.checked = selectedItems.has(index);
+            checkbox.addEventListener("change", () => {
+                if (lesson !== data || currentStage !== "practice" ||
+                    !list.contains(checkbox) || !stage.contains(list)) return;
+                if (checkbox.checked) selectedItems.add(index);
+                else selectedItems.delete(index);
+                updateSummary();
+            });
+            label.appendChild(checkbox);
+            label.appendChild(createElement("span", product.name + "（" +
+                moneyNumber(product.priceYen) + "円）"));
+            list.appendChild(label);
+        });
+        stage.appendChild(list);
+        stage.appendChild(createElement("p", data.note, "note"));
+        stage.appendChild(summary);
+        stage.appendChild(createElement("h3", "振り返り"));
+        stage.appendChild(createElement("p", data.reflection, "note"));
+        updateSummary();
+    }
+    // CAT03-02専用処理ここまで
+
     // 教材形式ごとの処理
     const lessonTypes = {
         checklist: {
@@ -1327,6 +1429,9 @@
         },
         "countdown-practice": {
             practice: renderCountdownPractice
+        },
+        "money-shopping": {
+            practice: renderMoneyShoppingPractice
         }
     };
 
@@ -1384,6 +1489,16 @@
                 renderer.practice();
 
                 if (isCountdownLesson(lesson)) {
+                    addLink("教材一覧へ戻る", categoryUrl());
+                    addLink("ホームへ戻る", "./index.html");
+                    break;
+                }
+
+                if (isMoneyShopping(lesson)) {
+                    addButton("もう一度やってみる", () => {
+                        selectedItems.clear();
+                        showStage("practice");
+                    });
                     addLink("教材一覧へ戻る", categoryUrl());
                     addLink("ホームへ戻る", "./index.html");
                     break;
@@ -1606,6 +1721,10 @@
 
     // 教材データの確認
     function isValidLesson(data) {
+        if (data.id === "CAT03-02" || data.type === "money-shopping") {
+            return isValidMoneyShopping(data);
+        }
+
         if (data.id === "CAT04-01" || data.type === "countdown-practice") {
             return isValidCountdown(data);
         }
@@ -1633,7 +1752,9 @@
             "CAT02-02": ["CAT02", "contact-practice"],
             "CAT02-03": ["CAT02", "contact-practice"],
             "CAT02-04": ["CAT02", "contact-practice"],
-            "CAT02-05": ["CAT02", "contact-practice"]
+            "CAT02-05": ["CAT02", "contact-practice"],
+            "CAT03-01": ["CAT03", "contact-practice"],
+            "CAT03-03": ["CAT03", "contact-practice"]
         };
         const expected = newLessonDefinitions[data.id];
         if (expected &&
@@ -1646,7 +1767,8 @@
             data.id === "CAT06-04" || data.id === "CAT06-03" || data.id === "CAT01-04" ||
             data.id === "CAT05-01" || data.id === "CAT05-02" || data.id === "CAT05-04" ||
             data.id === "CAT05-03" || data.id === "CAT05-05" || data.id === "CAT05-06" ||
-            data.id === "CAT02-01" || data.id === "CAT02-02" || data.id === "CAT02-03" || data.id === "CAT02-04" || data.id === "CAT02-05") {
+            data.id === "CAT02-01" || data.id === "CAT02-02" || data.id === "CAT02-03" || data.id === "CAT02-04" || data.id === "CAT02-05" ||
+            data.id === "CAT03-01" || data.id === "CAT03-03") {
             if (typeof data.name !== "string" || !data.name.trim()) {
                 return false;
             }
@@ -1822,7 +1944,7 @@
             resetScenarioChoiceState();
             resetContactPracticeState();
 
-            currentStage = lesson.type === "contact-practice" || isCountdownLesson(lesson) ?
+            currentStage = lesson.type === "contact-practice" || isCountdownLesson(lesson) || isMoneyShopping(lesson) ?
                 "practice" : "intro";
             showStage(currentStage, false);
 
