@@ -498,12 +498,17 @@
             case "CAT05-03": return ["decline-words", "decline-note", "hold-reply", "seek-advice"];
             case "CAT05-05": return ["express-view", "check-view", "keep-difference", "pause-discussion"];
             case "CAT05-06": return ["move-seat", "pause-contact", "adjust-time", "seek-support"];
+            case "CAT02-01": return ["first-activity", "prepare-items", "adapt-day", "support-morning"];
+            case "CAT02-02": return ["meal-opportunity", "meal-place", "meal-preparation", "meal-support"];
+            case "CAT02-03": return ["drink-available", "drink-place", "drink-opportunity", "drink-support"];
+            case "CAT02-04": return ["rest-place", "rest-opportunity", "bedtime-environment", "rest-support"];
+            case "CAT02-05": return ["movement-everyday", "movement-access", "movement-rest", "movement-support"];
             default: return contactSituationIds;
         }
     }
 
     function isExtendedContactPractice(data) {
-        return ["CAT06-05", "CAT02-06", "CAT06-02", "CAT01-06", "CAT04-04", "CAT04-05", "CAT06-04", "CAT06-03", "CAT01-04", "CAT05-01", "CAT05-02", "CAT05-04", "CAT05-03", "CAT05-05", "CAT05-06"].includes(data.id);
+        return ["CAT06-05", "CAT02-06", "CAT06-02", "CAT01-06", "CAT04-04", "CAT04-05", "CAT06-04", "CAT06-03", "CAT01-04", "CAT05-01", "CAT05-02", "CAT05-04", "CAT05-03", "CAT05-05", "CAT05-06", "CAT02-01", "CAT02-02", "CAT02-03", "CAT02-04", "CAT02-05"].includes(data.id);
     }
 
     function renderContactPracticePractice() {
@@ -1623,7 +1628,12 @@
             "CAT05-04": ["CAT05", "contact-practice"],
             "CAT05-03": ["CAT05", "contact-practice"],
             "CAT05-05": ["CAT05", "contact-practice"],
-            "CAT05-06": ["CAT05", "contact-practice"]
+            "CAT05-06": ["CAT05", "contact-practice"],
+            "CAT02-01": ["CAT02", "contact-practice"],
+            "CAT02-02": ["CAT02", "contact-practice"],
+            "CAT02-03": ["CAT02", "contact-practice"],
+            "CAT02-04": ["CAT02", "contact-practice"],
+            "CAT02-05": ["CAT02", "contact-practice"]
         };
         const expected = newLessonDefinitions[data.id];
         if (expected &&
@@ -1635,7 +1645,8 @@
             data.id === "CAT01-06" || data.id === "CAT04-04" || data.id === "CAT04-05" ||
             data.id === "CAT06-04" || data.id === "CAT06-03" || data.id === "CAT01-04" ||
             data.id === "CAT05-01" || data.id === "CAT05-02" || data.id === "CAT05-04" ||
-            data.id === "CAT05-03" || data.id === "CAT05-05" || data.id === "CAT05-06") {
+            data.id === "CAT05-03" || data.id === "CAT05-05" || data.id === "CAT05-06" ||
+            data.id === "CAT02-01" || data.id === "CAT02-02" || data.id === "CAT02-03" || data.id === "CAT02-04" || data.id === "CAT02-05") {
             if (typeof data.name !== "string" || !data.name.trim()) {
                 return false;
             }
