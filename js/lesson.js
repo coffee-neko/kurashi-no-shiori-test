@@ -249,7 +249,7 @@
     }
 
     function isExtendedChecklist(data) {
-        return data.id === "CAT02-07" || isCleaningChecklist(data);
+        return data.id === "CAT02-07" || isCleaningChecklist(data) || data.id === "CAT03-06";
     }
 
     function appendChecklistNotice() {
@@ -383,7 +383,7 @@
         if (isExtendedChecklist(lesson)) {
             appendChecklistNotice();
             if (checked.length > 0) {
-                appendResultList(isCleaningChecklist(lesson) ?
+                appendResultList((isCleaningChecklist(lesson) || lesson.id === "CAT03-06") ?
                     lesson.resultHeading : "選んだ確認の観点", checked);
             } else {
                 stage.appendChild(createElement("p", lesson.unansweredGuidance));
@@ -505,12 +505,14 @@
             case "CAT02-05": return ["movement-everyday", "movement-access", "movement-rest", "movement-support"];
             case "CAT03-01": return ["money-in-hand", "reserved-money", "available-example", "hold-decision"];
             case "CAT03-03": return ["spent-some", "spent-all", "spent-none", "spent-unknown"];
+            case "CAT03-04": return ["think-use", "check-amount", "take-time", "think-together"];
+            case "CAT03-05": return ["check-purpose", "check-amount-date", "pause-decision", "ask-for-help"];
             default: return contactSituationIds;
         }
     }
 
     function isExtendedContactPractice(data) {
-        return ["CAT06-05", "CAT02-06", "CAT06-02", "CAT01-06", "CAT04-04", "CAT04-05", "CAT06-04", "CAT06-03", "CAT01-04", "CAT05-01", "CAT05-02", "CAT05-04", "CAT05-03", "CAT05-05", "CAT05-06", "CAT02-01", "CAT02-02", "CAT02-03", "CAT02-04", "CAT02-05", "CAT03-01", "CAT03-03"].includes(data.id);
+        return ["CAT06-05", "CAT02-06", "CAT06-02", "CAT01-06", "CAT04-04", "CAT04-05", "CAT06-04", "CAT06-03", "CAT01-04", "CAT05-01", "CAT05-02", "CAT05-04", "CAT05-03", "CAT05-05", "CAT05-06", "CAT02-01", "CAT02-02", "CAT02-03", "CAT02-04", "CAT02-05", "CAT03-01", "CAT03-03", "CAT03-04", "CAT03-05"].includes(data.id);
     }
 
     function renderContactPracticePractice() {
@@ -1754,7 +1756,10 @@
             "CAT02-04": ["CAT02", "contact-practice"],
             "CAT02-05": ["CAT02", "contact-practice"],
             "CAT03-01": ["CAT03", "contact-practice"],
-            "CAT03-03": ["CAT03", "contact-practice"]
+            "CAT03-03": ["CAT03", "contact-practice"],
+            "CAT03-04": ["CAT03", "contact-practice"],
+            "CAT03-05": ["CAT03", "contact-practice"],
+            "CAT03-06": ["CAT03", "checklist"]
         };
         const expected = newLessonDefinitions[data.id];
         if (expected &&
@@ -1768,7 +1773,7 @@
             data.id === "CAT05-01" || data.id === "CAT05-02" || data.id === "CAT05-04" ||
             data.id === "CAT05-03" || data.id === "CAT05-05" || data.id === "CAT05-06" ||
             data.id === "CAT02-01" || data.id === "CAT02-02" || data.id === "CAT02-03" || data.id === "CAT02-04" || data.id === "CAT02-05" ||
-            data.id === "CAT03-01" || data.id === "CAT03-03") {
+            data.id === "CAT03-01" || data.id === "CAT03-03" || data.id === "CAT03-04" || data.id === "CAT03-05") {
             if (typeof data.name !== "string" || !data.name.trim()) {
                 return false;
             }
@@ -1783,7 +1788,7 @@
                 data.items.every(nonempty) && new Set(data.items).size === 5;
         }
 
-        if (isCleaningChecklist(data)) {
+        if (isCleaningChecklist(data) || data.id === "CAT03-06") {
             const nonempty = value => typeof value === "string" && value.trim() !== "";
             return [data.name, data.description, data.practiceNotice, data.priorityNotice,
                 data.practiceHeading, data.instruction, data.note, data.resultHeading,
