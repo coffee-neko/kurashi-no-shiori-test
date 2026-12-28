@@ -507,12 +507,14 @@
             case "CAT03-03": return ["spent-some", "spent-all", "spent-none", "spent-unknown"];
             case "CAT03-04": return ["think-use", "check-amount", "take-time", "think-together"];
             case "CAT03-05": return ["check-purpose", "check-amount-date", "pause-decision", "ask-for-help"];
+            case "CAT04-03": return ["paper-example", "container-example", "mixed-example", "check-local"];
+            case "CAT06-06": return ["familiar-person", "life-support", "public-consultation", "not-sure"];
             default: return contactSituationIds;
         }
     }
 
     function isExtendedContactPractice(data) {
-        return ["CAT06-05", "CAT02-06", "CAT06-02", "CAT01-06", "CAT04-04", "CAT04-05", "CAT06-04", "CAT06-03", "CAT01-04", "CAT05-01", "CAT05-02", "CAT05-04", "CAT05-03", "CAT05-05", "CAT05-06", "CAT02-01", "CAT02-02", "CAT02-03", "CAT02-04", "CAT02-05", "CAT03-01", "CAT03-03", "CAT03-04", "CAT03-05"].includes(data.id);
+        return ["CAT06-05", "CAT02-06", "CAT06-02", "CAT01-06", "CAT04-04", "CAT04-05", "CAT06-04", "CAT06-03", "CAT01-04", "CAT05-01", "CAT05-02", "CAT05-04", "CAT05-03", "CAT05-05", "CAT05-06", "CAT02-01", "CAT02-02", "CAT02-03", "CAT02-04", "CAT02-05", "CAT03-01", "CAT03-03", "CAT03-04", "CAT03-05", "CAT04-03", "CAT06-06"].includes(data.id);
     }
 
     function renderContactPracticePractice() {
@@ -1759,7 +1761,9 @@
             "CAT03-03": ["CAT03", "contact-practice"],
             "CAT03-04": ["CAT03", "contact-practice"],
             "CAT03-05": ["CAT03", "contact-practice"],
-            "CAT03-06": ["CAT03", "checklist"]
+            "CAT03-06": ["CAT03", "checklist"],
+            "CAT04-03": ["CAT04", "contact-practice"],
+            "CAT06-06": ["CAT06", "contact-practice"]
         };
         const expected = newLessonDefinitions[data.id];
         if (expected &&
@@ -1773,7 +1777,7 @@
             data.id === "CAT05-01" || data.id === "CAT05-02" || data.id === "CAT05-04" ||
             data.id === "CAT05-03" || data.id === "CAT05-05" || data.id === "CAT05-06" ||
             data.id === "CAT02-01" || data.id === "CAT02-02" || data.id === "CAT02-03" || data.id === "CAT02-04" || data.id === "CAT02-05" ||
-            data.id === "CAT03-01" || data.id === "CAT03-03" || data.id === "CAT03-04" || data.id === "CAT03-05") {
+            data.id === "CAT03-01" || data.id === "CAT03-03" || data.id === "CAT03-04" || data.id === "CAT03-05" || data.id === "CAT04-03" || data.id === "CAT06-06") {
             if (typeof data.name !== "string" || !data.name.trim()) {
                 return false;
             }
